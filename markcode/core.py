@@ -34,6 +34,14 @@ AI_NAMES = {"00": "SSCC", "01": "GTIN", "02": "GTIN вложенного тов�
             "91": "Ключ проверки", "92": "Код проверки (подпись)", "93": "Код проверки", "3103": "Вес нетто, кг",
             "7003": "Срок годности (дата и время)", "8005": "Максимальная розничная цена"}
 _AI_ORDER = sorted(AI, key=len, reverse=True)
+# AI с числовым значением (цифры ASCII)
+_NUMERIC = {"00", "01", "02", "11", "17", "3103", "7003", "8005", "37"}
+MAX_SERIAL = 20   # AI 21: до 20 символов (GS1 General Specifications)
+
+
+def _digits(s: str) -> bool:
+    """Только цифры 0–9: str.isdigit() пропускает «²» и цифры других письменностей."""
+    return s.isascii() and s.isdigit()
 
 # GS, записанный текстом
 _GS_TEXT = re.compile(r"<GS>|\{GS\}|\[GS\]|\\x1[dD]|\\u001[dD]|␝|\\F|<FNC1>|\{FNC1\}|\[FNC1\]", re.I)
@@ -50,8 +58,8 @@ _CYR = re.compile("[А-Яа-яЁё]")
 _TAILS = [
     ("91+92/88", re.compile(r"91(.{4})92(.{88})$", re.S)),
     ("91+92/44", re.compile(r"91(.{4})92(.{44})$", re.S)),
-    ("8005+93", re.compile(r"8005(\d{6})93(.{4})$", re.S)),
-    ("93+3103", re.compile(r"93(.{4})3103(\d{6})$", re.S)),
+    ("8005+93", re.compile(r"8005(\d{6})93(.{4})$", re.S | re.ASCII)),
+    ("93+3103", re.compile(r"93(.{4})3103(\d{6})$", re.S | re.ASCII)),
     ("93", re.compile(r"93(.{4})$", re.S)),
 ]
 # Длины серийного номера, которые встречаются в ЧЗ (по товарным группам); 13 — самая частая
@@ -60,7 +68,7 @@ SERIAL_LENGTHS = (13, 6, 7, 20, 8, 11, 12)
 
 def gs1_check_ok(digits: str) -> bool:
     """Контрольная цифра GS1 (EAN-8, UPC-A, EAN-13, GTIN-14, SSCC)."""
-    if not digits.isdigit() or len(digits) < 2:
+    if not _digits(digits) or len(digits) < 2:
         return False
     body, check = digits[:-1], int(digits[-1])
     total = sum(int(d) * (3 if i % 2 == 0 else 1) for i, d in enumerate(reversed(body)))
@@ -147,6 +155,22 @@ def _split_nogs(rest: str, serial_len: int | None) -> list[tuple[str, dict]]:
     return uniq
 
 
+def _restore_lost_gs(elements: list[tuple[str, str]], fixes: list[str]) -> list[tuple[str, str]]:
+    """GS потерян внутри хвоста: 91 и 93 в ЧЗ всегда по 4 символа, поэтому «91ABCD92…» — это 91 + 92,
+    а «93ABCD3103…» — 93 + 3103."""
+    out = []
+    for a, v in elements:
+        if a == "91" and len(v) > 6 and v[4:6] == "92":
+            out += [("91", v[:4]), ("92", v[6:])]
+            fixes.append("восстановлен GS между 91 и 92")
+        elif a == "93" and len(v) == 14 and v[4:8] == "3103":
+            out += [("93", v[:4]), ("3103", v[8:])]
+            fixes.append("восстановлен GS между 93 и 3103")
+        else:
+            out.append((a, v))
+    return out
+
+
 def _tail_dict(rx: re.Pattern, m: re.Match) -> dict:
     keys = re.findall(r"(91|92|93|8005|3103)\(", rx.pattern)
     return dict(zip(keys, m.groups()))
@@ -173,7 +197,7 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
         return r
 
     # штрихкод товара или SSCC — только цифры
-    if s.isdigit():
+    if _digits(s):
         r["input"] = "цифры"
         if len(s) == 18 or (len(s) == 20 and s.startswith("00")):
             sscc = s[-18:]
@@ -202,17 +226,22 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
         for seg in s.split(GS):
             elements.extend(_elements(seg))
     else:
-        m = re.match(r"(01|02)(\d{14})21", s)
+        m = re.match(r"(01|02)(\d{14})21", s, re.ASCII)
         if m:
             r["input"] = "без разделителей GS"
             rest = s[m.end():]
             variants = _split_nogs(rest, serial_len)
             serial, tail = variants[0]
             elements = [(m.group(1), m.group(2)), ("21", serial)] + list(tail.items())
-            if len(variants) > 1 and not serial_len:
+            if serial_len and len(serial) != serial_len:
                 r["certain"] = False
                 r["candidates"] = [f"{m.group(1)}{m.group(2)}21{v[0]}" for v in variants]
-        elif re.fullmatch(r"\d{14}.{15}", s) and gs1_check_ok(s[:14]):
+                r["notes"].append(f"Известная длина серийного номера для этого GTIN — {serial_len}, а в коде её не "
+                                  f"получается выделить: проверьте код")
+            elif len(variants) > 1 and not serial_len:
+                r["certain"] = False
+                r["candidates"] = [f"{m.group(1)}{m.group(2)}21{v[0]}" for v in variants]
+        elif re.fullmatch(r"\d{14}.{15}", s, re.ASCII) and gs1_check_ok(s[:14]):
             # пачка сигарет: GTIN(14) + серийный(7) + МРЦ(4) + код проверки(4), без AI
             r.update(kind="tobacco_pack", input="пачка сигарет (без AI)", gtin=s[:14], serial=s[14:21], cis=s[:25],
                      tail={"МРЦ": s[21:25], "код": s[25:]}, crypto=True, ok=True)
@@ -222,10 +251,19 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
             r["problems"].append("Это не похоже на код маркировки: нет 01 + GTIN + 21 в начале")
             return r
 
+    elements = _restore_lost_gs(elements, r["fixes"])
     r["elements"] = elements
     d = {}
     for a, v in elements:
+        if a in d and a != "?":
+            r["problems"].append(f"AI ({a}) встречается в коде дважды")
         d.setdefault(a, v)
+    for a, v in elements:
+        n = AI.get(a)
+        if n and len(v) != n:
+            r["problems"].append(f"AI ({a}) должен быть длиной {n}, а в коде {len(v)}")
+        elif a in _NUMERIC and v and not _digits(v):
+            r["problems"].append(f"AI ({a}) должен состоять из цифр")
     if "?" in d:
         r["problems"].append(f"Непонятный фрагмент: «{d['?'][:20]}»")
     head = "02" if "02" in d and "01" not in d else "01"
@@ -242,7 +280,7 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
     r["gtin"], r["serial"] = gtin, serial
     r["tail"] = {a: v for a, v in d.items() if a not in (head, "21", "?")}
     r["crypto"] = ("91" in d and "92" in d) or "93" in d
-    if len(gtin) != 14 or not gtin.isdigit():
+    if len(gtin) != 14 or not _digits(gtin):
         r["problems"].append("GTIN должен состоять из 14 цифр")
     elif not gs1_check_ok(gtin):
         r["problems"].append("Неверная контрольная цифра GTIN")
@@ -259,7 +297,9 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
         r["problems"].append(f"Код проверки 93 длиной {len(d['93'])} символов, ожидается 4")
     if ("91" in d) != ("92" in d):
         r["problems"].append("Хвост неполный: 91 и 92 должны быть вместе")
-    if serial and len(serial) not in SERIAL_LENGTHS:
+    if len(serial) > MAX_SERIAL:
+        r["problems"].append(f"Серийный номер длиной {len(serial)} символов, допускается не больше {MAX_SERIAL}")
+    elif serial and len(serial) not in SERIAL_LENGTHS:
         r["notes"].append(f"Необычная длина серийного номера: {len(serial)}")
 
     # диагностика сканера

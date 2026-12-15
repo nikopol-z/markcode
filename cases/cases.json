@@ -548,6 +548,140 @@
     "certain": true,
     "ok": false
    }
+  },
+  {
+   "id": "gs_lost_91_92",
+   "description": "GS есть, но потерян между 91 и 92",
+   "input": "0104601234567893215E-Jab'cd;SQ\"\u001d91EE1292C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw=",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "gs_lost_93_3103",
+   "description": "GS есть, но потерян между 93 и 3103",
+   "input": "010460123456789321abc123\u001d93Ab1x3103000450",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "abc123",
+    "cis": "010460123456789321abc123",
+    "tail": {
+     "93": "Ab1x",
+     "3103": "000450"
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "serial_too_long",
+   "description": "Серийный номер длиннее 20 символов",
+   "input": "010460123456789321AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "cis": "010460123456789321AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": false
+   }
+  },
+  {
+   "id": "ai17_short",
+   "description": "AI 17 неполной длины",
+   "input": "(01)04601234567893(21)ABC(17)25",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "ABC",
+    "cis": "010460123456789321ABC",
+    "tail": {
+     "17": "25"
+    },
+    "crypto": false,
+    "certain": true,
+    "ok": false
+   }
+  },
+  {
+   "id": "ai3103_not_digits",
+   "description": "AI 3103 не из цифр",
+   "input": "(01)04601234567893(21)ABC(3103)00045x",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "ABC",
+    "cis": "010460123456789321ABC",
+    "tail": {
+     "3103": "00045x"
+    },
+    "crypto": false,
+    "certain": true,
+    "ok": false
+   }
+  },
+  {
+   "id": "ai21_repeated",
+   "description": "AI 21 повторяется",
+   "input": "(01)04601234567893(21)ABC(21)DEF",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "ABC",
+    "cis": "010460123456789321ABC",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": false
+   }
+  },
+  {
+   "id": "serial_len_mismatch",
+   "description": "Известная длина не совпала с кодом",
+   "input": "010460123456789321ABCDEF",
+   "serial_len": 3,
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "ABCDEF",
+    "cis": "010460123456789321ABCDEF",
+    "tail": {},
+    "crypto": false,
+    "certain": false,
+    "ok": true,
+    "candidates": [
+     "010460123456789321ABCDEF"
+    ]
+   }
+  },
+  {
+   "id": "unicode_digits",
+   "description": "Юникодные цифры вместо ASCII",
+   "input": "01٠٤٦٠١٢٣٤٥٦٧٨٩٣21abc",
+   "expect": {
+    "kind": "unknown",
+    "gtin": "",
+    "serial": "",
+    "cis": "",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": false
+   }
   }
  ]
 }

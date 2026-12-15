@@ -81,3 +81,15 @@ def test_parse_gtin_variants_and_check_digit():
     assert parse_gtin("]d2" + GS + K1 + GS + TAIL44) == "04600000000015"
     ok, bad = parse_gtins("4601234567893\n4601234567893\n\nмусор\n4600000000053")
     assert ok == ["04601234567893", "04601234567893", "04600000000053"] and bad == ["мусор"]
+
+
+def test_cis_of_rejects_bad_gtin_check_digit():
+    with pytest.raises(CodeError):
+        cis_of("0104601234567890" + "21" + "abc")
+
+
+def test_long_glued_line_is_fast():
+    import time
+    t = time.perf_counter()
+    split_glued("01046012345678932191" * 5000)
+    assert time.perf_counter() - t < 1.0

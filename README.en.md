@@ -23,8 +23,8 @@ FNC1, label printed as plain DataMatrix instead of GS1 DataMatrix. Messages are 
 ## Install
 
 ```bash
-pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.1.0"
-pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.1.0"   # photo/PDF reading, DataMatrix PNG
+pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.1.1"
+pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.1.1"   # photo/PDF reading, DataMatrix PNG
 ```
 
 ## Usage
