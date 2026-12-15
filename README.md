@@ -24,9 +24,9 @@ markcode разбирает именно такие строки:
 ## Установка
 
 ```bash
-pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.1.0"
+pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.1.1"
 # с чтением кодов с фото/PDF и печатью DataMatrix:
-pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.1.0"
+pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.1.1"
 ```
 
 Python 3.10+.

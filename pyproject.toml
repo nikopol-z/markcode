@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "markcode"
-version = "0.1.0"
+version = "0.1.1"
 description = "Разбор и проверка кодов маркировки «Честного знака» (GS1 DataMatrix): GS, скобки 1С, потерянные разделители, раскладка сканера"
 readme = "README.md"
 license = "Apache-2.0"

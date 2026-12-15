@@ -158,3 +158,43 @@ def test_leading_fnc1():
     # запись 1С со скобками — FNC1 не оценивается
     assert parse(f"(01){GTIN}(21){SER13}")["fnc1"] is None
 
+
+
+# ----- замечания ревью 0.1.0 -----
+
+def test_lost_gs_between_91_and_92_is_restored():
+    p = parse(f"01{GTIN}21{SER13}{GS}91EE1292{SIG44}")
+    assert p["tail"] == {"91": "EE12", "92": SIG44} and p["crypto"]
+    p = parse(f"01{GTIN}21abc123{GS}93Ab1x3103000450")
+    assert p["tail"] == {"93": "Ab1x", "3103": "000450"}
+
+
+def test_serial_longer_than_20_is_a_problem():
+    p = parse(f"01{GTIN}21" + "A" * 30)
+    assert not p["ok"] and any("20" in x for x in p["problems"])
+
+
+def test_fixed_length_ai_wrong_length_or_not_digits():
+    p = parse(f"(01){GTIN}(21)ABC(17)25")
+    assert not p["ok"] and any("(17)" in x for x in p["problems"])
+    p = parse(f"(01){GTIN}(21)ABC(3103)00045x")
+    assert not p["ok"] and any("(3103)" in x for x in p["problems"])
+
+
+def test_repeated_ai_is_a_problem():
+    p = parse(f"(01){GTIN}(21)ABC(21)DEF")
+    assert not p["ok"] and any("(21)" in x for x in p["problems"])
+
+
+def test_known_serial_len_mismatch_is_not_certain():
+    p = parse(f"01{GTIN}21ABCDEF", serial_len=3)
+    assert not p["certain"] and any("3" in x for x in p["notes"])
+
+
+def test_unicode_digits_do_not_crash():
+    assert not gs1_check_ok("²" * 14)
+    assert not gs1_check_ok("٤٦٠١٢٣٤٥٦٧٨٩٣")
+    p = parse("²" * 14)
+    assert not p["ok"]
+    p = parse("01" + "٠٤٦٠١٢٣٤٥٦٧٨٩٣" + "21abc")
+    assert not p["ok"]
