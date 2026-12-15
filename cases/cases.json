@@ -1,0 +1,553 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "id": "ki_full_gs",
+   "description": "Полный код с GS (91+92/44)",
+   "input": "0104601234567893215E-Jab'cd;SQ\"\u001d91EE12\u001d92C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw=",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ki_full_gs_88",
+   "description": "Полный код с подписью 88 символов",
+   "input": "0104601234567893215E-Jab'cd;SQ\"\u001d91EE12\u001d92AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAb1+/b1+/b1+/b1+/b1+/b1+/b1+/b1+/b1+/b1+/b1+/b1+/",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAb1+/b1+/b1+/b1+/b1+/b1+/b1+/b1+/b1+/b1+/b1+/b1+/"
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ki_leading_gs_camera",
+   "description": "Ведущий FNC1 как GS, камера",
+   "input": "\u001d0104601234567893215E-Jab'cd;SQ\"\u001d91EE12\u001d92C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw=",
+   "source": "camera",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true,
+    "fnc1": "GS"
+   }
+  },
+  {
+   "id": "ki_no_fnc1_camera",
+   "description": "Камера, нет ведущего FNC1 — дефект печати",
+   "input": "0104601234567893215E-Jab'cd;SQ\"\u001d91EE12\u001d92C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw=",
+   "source": "camera",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": false,
+    "fnc1": ""
+   }
+  },
+  {
+   "id": "ki_symbology_d2",
+   "description": "Префикс сканера ]d2",
+   "input": "]d20104601234567893215E-Jab'cd;SQ\"\u001d91EE12\u001d92C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw=",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ki_no_gs",
+   "description": "GS потерян сканером: хвост отрезается справа",
+   "input": "0104601234567893215E-Jab'cd;SQ\"91EE1292C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw=",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    },
+    "crypto": true,
+    "certain": false,
+    "ok": false,
+    "candidates": [
+     "0104601234567893215E-Jab'cd;SQ\"",
+     "0104601234567893215E-Jab'cd;SQ\"91EE1292C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    ]
+   }
+  },
+  {
+   "id": "ki_gs_text_angle",
+   "description": "GS текстом <GS>",
+   "input": "0104601234567893215E-Jab'cd;SQ\"<GS>91EE12<GS>92C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw=",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ki_gs_text_escape",
+   "description": "GS текстом \\u001d",
+   "input": "0104601234567893215E-Jab'cd;SQ\"\\u001d91EE12\\u001d92C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw=",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ki_gs_text_symbol",
+   "description": "GS символом ␝",
+   "input": "0104601234567893215E-Jab'cd;SQ\"␝91EE12␝92C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw=",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "brackets_1c",
+   "description": "Запись 1С со скобками",
+   "input": "(01)04601234567893(21)5E-Jab'cd;SQ\"(91)EE12(92)C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw=",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "brackets_paren_in_serial",
+   "description": "Скобка внутри серийного номера",
+   "input": "(01)04601234567893(21)5(c7,Vab(cdefg",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5(c7,Vab(cdefg",
+    "cis": "0104601234567893215(c7,Vab(cdefg",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ki_only",
+   "description": "Только КИ без криптохвоста",
+   "input": "0104601234567893215E-Jab'cd;SQ\"",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ki_quoted",
+   "description": "Код в кавычках",
+   "input": "\"0104601234567893215E-Jab'cd;SQ\"\"",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ki_serial20",
+   "description": "Серийный 20 символов",
+   "input": "010460000000001521eeRmx!U'wlI2IdKsLofY",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04600000000015",
+    "serial": "eeRmx!U'wlI2IdKsLofY",
+    "cis": "010460000000001521eeRmx!U'wlI2IdKsLofY",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "milk_93_no_gs",
+   "description": "Молоко: 93 без GS",
+   "input": "010460123456789321abc12393Ab1x",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "abc123",
+    "cis": "010460123456789321abc123",
+    "tail": {
+     "93": "Ab1x"
+    },
+    "crypto": true,
+    "certain": false,
+    "ok": false,
+    "candidates": [
+     "010460123456789321abc123",
+     "010460123456789321abc12393Ab1x"
+    ]
+   }
+  },
+  {
+   "id": "milk_93_weight_gs",
+   "description": "Молоко с весом 3103",
+   "input": "010460123456789321abc123\u001d93Ab1x\u001d3103000450",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "abc123",
+    "cis": "010460123456789321abc123",
+    "tail": {
+     "93": "Ab1x",
+     "3103": "000450"
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "tobacco_block",
+   "description": "Блок сигарет: 8005 МРЦ + 93",
+   "input": "010460123456789321Ab-cD1e\u001d8005012345\u001d93wxyz",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "Ab-cD1e",
+    "cis": "010460123456789321Ab-cD1e",
+    "tail": {
+     "8005": "012345",
+     "93": "wxyz"
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ambiguous",
+   "description": "Граница серийного неоднозначна",
+   "input": "010460123456789321abcdefg93wxyz",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "abcdefg",
+    "cis": "010460123456789321abcdefg",
+    "tail": {
+     "93": "wxyz"
+    },
+    "crypto": true,
+    "certain": false,
+    "ok": false,
+    "candidates": [
+     "010460123456789321abcdefg",
+     "010460123456789321abcdefg93wxyz"
+    ]
+   }
+  },
+  {
+   "id": "ambiguous_len13",
+   "description": "Неоднозначный, длина 13 известна",
+   "input": "010460123456789321abcdefg93wxyz",
+   "serial_len": 13,
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "abcdefg93wxyz",
+    "cis": "010460123456789321abcdefg93wxyz",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ambiguous_len7",
+   "description": "Неоднозначный, длина 7 известна",
+   "input": "010460123456789321abcdefg93wxyz",
+   "serial_len": 7,
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "abcdefg",
+    "cis": "010460123456789321abcdefg",
+    "tail": {
+     "93": "wxyz"
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": false
+   }
+  },
+  {
+   "id": "ru_layout",
+   "description": "Русская раскладка сканера",
+   "input": "010460123456789321йцукен1",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "qwerty1",
+    "cis": "010460123456789321qwerty1",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "kitu",
+   "description": "КИТУ (02)",
+   "input": "020460000000002221293720",
+   "expect": {
+    "kind": "kitu",
+    "gtin": "04600000000022",
+    "serial": "293720",
+    "cis": "020460000000002221293720",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "sscc",
+   "description": "SSCC с AI 00",
+   "input": "00146012345678901236",
+   "expect": {
+    "kind": "sscc",
+    "gtin": "",
+    "serial": "",
+    "cis": "00146012345678901236",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ean13",
+   "description": "EAN-13",
+   "input": "4601234567893",
+   "expect": {
+    "kind": "ean",
+    "gtin": "04601234567893",
+    "serial": "",
+    "cis": "",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "ean13_bad",
+   "description": "EAN-13 с неверной контрольной цифрой",
+   "input": "4601234567890",
+   "expect": {
+    "kind": "ean",
+    "gtin": "04601234567890",
+    "serial": "",
+    "cis": "",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": false
+   }
+  },
+  {
+   "id": "ean8",
+   "description": "EAN-8",
+   "input": "96385074",
+   "expect": {
+    "kind": "ean",
+    "gtin": "00000096385074",
+    "serial": "",
+    "cis": "",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "tobacco_pack",
+   "description": "Пачка сигарет, 29 символов без AI",
+   "input": "04601234567893Ab-cD1e0123AbCd",
+   "expect": {
+    "kind": "tobacco_pack",
+    "gtin": "04601234567893",
+    "serial": "Ab-cD1e",
+    "cis": "04601234567893Ab-cD1e0123",
+    "tail": {
+     "МРЦ": "0123",
+     "код": "AbCd"
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "gtin_bad_check",
+   "description": "Неверная контрольная цифра GTIN",
+   "input": "0104601234567890215E-Jab'cd;SQ\"",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567890",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567890215E-Jab'cd;SQ\"",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": false
+   }
+  },
+  {
+   "id": "tail_92_short",
+   "description": "Подпись 92 неверной длины",
+   "input": "0104601234567893215E-Jab'cd;SQ\"\u001d91EE12\u001d92short",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12",
+     "92": "short"
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": false
+   }
+  },
+  {
+   "id": "tail_91_without_92",
+   "description": "91 без 92",
+   "input": "0104601234567893215E-Jab'cd;SQ\"\u001d91EE12",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "5E-Jab'cd;SQ\"",
+    "cis": "0104601234567893215E-Jab'cd;SQ\"",
+    "tail": {
+     "91": "EE12"
+    },
+    "crypto": false,
+    "certain": true,
+    "ok": false
+   }
+  },
+  {
+   "id": "garbage",
+   "description": "Не код маркировки",
+   "input": "привет мир",
+   "expect": {
+    "kind": "unknown",
+    "gtin": "",
+    "serial": "",
+    "cis": "",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": false
+   }
+  },
+  {
+   "id": "empty",
+   "description": "Пустая строка",
+   "input": "",
+   "expect": {
+    "kind": "unknown",
+    "gtin": "",
+    "serial": "",
+    "cis": "",
+    "tail": {},
+    "crypto": false,
+    "certain": true,
+    "ok": false
+   }
+  }
+ ]
+}

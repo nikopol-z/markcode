@@ -1,0 +1,160 @@
+"""Разбор одного кода: форматы ввода, хвосты, диагностика сканера. Все коды выдуманные."""
+from markcode import GS, clean, formats, gs1_check_ok, parse
+
+GTIN = "04601234567893"           # корректная контрольная цифра
+SER13 = "5E-Jab'cd;SQ\""          # 13 символов, с кавычками и ;
+SIG44 = "C1zyBOaNmZ0zQlCy7reXXXXXXJWATR/CXWVk0xQtdsw="
+assert len(SER13) == 13 and len(SIG44) == 44
+
+
+def full_gs():
+    return f"01{GTIN}21{SER13}{GS}91EE12{GS}92{SIG44}"
+
+
+def test_gtin_check_digit():
+    assert gs1_check_ok(GTIN)
+    assert not gs1_check_ok("04601234567890")
+
+
+def test_full_code_with_gs():
+    p = parse(full_gs())
+    assert p["kind"] == "ki" and p["ok"] and p["certain"]
+    assert p["cis"] == f"01{GTIN}21{SER13}"
+    assert p["tail"] == {"91": "EE12", "92": SIG44}
+    assert p["crypto"] and p["gs"]
+
+
+def test_full_code_without_gs_is_split_but_flagged():
+    p = parse(f"01{GTIN}21{SER13}91EE1292{SIG44}")
+    assert p["cis"] == f"01{GTIN}21{SER13}"
+    assert p["tail"]["92"] == SIG44
+    assert any("сканер их не передаёт" in x for x in p["problems"])
+
+
+def test_fnc1_prefix_and_symbology():
+    p = parse("]d2" + GS + full_gs())
+    assert p["cis"] == f"01{GTIN}21{SER13}" and p["ok"]
+
+
+def test_gs_as_text():
+    for t in ("<GS>", "{GS}", "\\x1d", "\\u001d", "␝"):
+        p = parse(f"01{GTIN}21{SER13}{t}91EE12{t}92{SIG44}")
+        assert p["ok"] and p["tail"]["91"] == "EE12", t
+
+
+def test_brackets_from_1c():
+    p = parse(f"(01){GTIN}(21){SER13}(91)EE12(92){SIG44}")
+    assert p["input"].startswith("запись со скобками")
+    assert p["cis"] == f"01{GTIN}21{SER13}" and p["tail"]["92"] == SIG44
+
+
+def test_brackets_with_paren_inside_serial():
+    p = parse(f"(01){GTIN}(21)5(c7,Vab(cdefg")
+    assert p["serial"] == "5(c7,Vab(cdefg"
+
+
+def test_identification_code_only():
+    p = parse(f"01{GTIN}21{SER13}")
+    assert p["kind"] == "ki" and p["ok"] and not p["crypto"]
+    assert any("без криптохвоста" in x for x in p["notes"])
+
+
+def test_twenty_char_serial_radio():
+    # радиоэлектроника: серийный 20 символов, без хвоста
+    p = parse("010460000000001521eeRmx!U'wlI2IdKsLofY")
+    assert p["gtin"] == "04600000000015" and len(p["serial"]) == 20 and p["certain"]
+
+
+def test_milk_short_tail_without_gs():
+    p = parse(f"01{GTIN}21abc12393Ab1x")
+    assert p["serial"] == "abc123" and p["tail"] == {"93": "Ab1x"}
+
+
+def test_milk_weight_with_gs():
+    p = parse(f"01{GTIN}21abc123{GS}93Ab1x{GS}3103000450")
+    assert p["tail"] == {"93": "Ab1x", "3103": "000450"}
+
+
+def test_ambiguous_without_gs_gives_candidates_and_known_length_resolves():
+    # 13 символов, которые можно прочесть и как серийный 7 + хвост 93(4)
+    code = f"01{GTIN}21abcdefg93wxyz"
+    p = parse(code)
+    assert not p["certain"] and len(p["candidates"]) == 2
+    assert parse(code, serial_len=13)["serial"] == "abcdefg93wxyz"
+    assert parse(code, serial_len=7)["tail"] == {"93": "wxyz"}
+
+
+def test_russian_layout_is_fixed():
+    # «5E-Jab'cd;SQ"» при русской раскладке сканер печатает как «5У-Офиэвж ЫЙЭ» (без пробела)
+    en = f"01{GTIN}21qwerty1"
+    ru = en.translate(str.maketrans("qwerty", "йцукен"))
+    p = parse(ru)
+    assert p["cis"] == en
+    assert any("раскладк" in x for x in p["fixes"])
+
+
+def test_russian_layout_punctuation():
+    s, fixes = clean("01" + GTIN + "21ab" + "э" + "ж" + "." + "Э")
+    assert s.endswith("ab';/\"")
+
+
+def test_kitu():
+    p = parse("020460000000002221293720")
+    assert p["kind"] == "kitu" and p["gtin"] == "04600000000022" and p["serial"] == "293720"
+
+
+def test_sscc():
+    p = parse("00146012345678901236")
+    assert p["kind"] == "sscc"
+
+
+def test_ean13():
+    p = parse("4601234567893")
+    assert p["kind"] == "ean" and p["gtin"] == "04601234567893" and p["ok"]
+    assert not parse("4601234567890")["ok"]
+
+
+def test_tobacco_pack():
+    p = parse(f"{GTIN}Ab-cD1e0123AbCd")
+    assert p["kind"] == "tobacco_pack" and p["serial"] == "Ab-cD1e"
+
+
+def test_garbage():
+    p = parse("привет мир")
+    assert not p["ok"] and p["kind"] == "unknown"
+
+
+def test_quotes_and_spaces_removed():
+    p = parse(f'"01{GTIN}21{SER13}"')
+    assert p["cis"] == f"01{GTIN}21{SER13}"
+
+
+def test_bad_signature_length():
+    p = parse(f"01{GTIN}21{SER13}{GS}91EE12{GS}92short")
+    assert not p["ok"] and any("92" in x for x in p["problems"])
+
+
+def test_formats():
+    f = formats(parse(full_gs()))
+    assert f["ki"] == f"01{GTIN}21{SER13}"
+    assert f["full"] == full_gs()
+    assert f["brackets"] == f"(01){GTIN}(21){SER13}"          # для 1С — без криптохвоста
+    assert f["hri"] == f"(01){GTIN}(21){SER13}(91)EE12(92){SIG44}"
+    assert "\\u001d" in f["escaped"] and GS not in f["escaped"]
+    assert parse(f["brackets"])["cis"] == f["ki"]   # туда и обратно
+
+
+def test_leading_fnc1():
+    # камера: ведущий FNC1 приходит как GS — есть; без него — дефект этикетки
+    p = parse(GS + full_gs(), source="camera")
+    assert p["fnc1"] == "GS" and p["ok"] and not p["hints"]
+    p = parse(full_gs(), source="camera")
+    assert p["fnc1"] == "" and not p["ok"] and any("FNC1" in x for x in p["problems"])
+    # сканер: префикс ]d2 — есть; без признака — проверить нельзя, но это не ошибка
+    p = parse("]d2" + full_gs())
+    assert p["fnc1"] == "]d2" and p["ok"]
+    p = parse(full_gs())
+    assert p["fnc1"] == "" and p["ok"] and any("FNC1" in x for x in p["hints"])
+    # запись 1С со скобками — FNC1 не оценивается
+    assert parse(f"(01){GTIN}(21){SER13}")["fnc1"] is None
+
