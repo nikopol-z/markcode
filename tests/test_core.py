@@ -217,3 +217,34 @@ def test_sscc_with_junk_is_not_ok():
 def test_ki_with_ai00_stays_ki():
     p = parse(f"01{GTIN}21{SER13}{GS}00146012345678901236")
     assert p["kind"] == "ki" and p["cis"] == f"01{GTIN}21{SER13}"
+
+
+def test_gs_typed_in_russian_layout_inside_serial_is_not_a_separator():
+    # «<GS>» в русской раскладке — «БПЫЮ»; внутри серийного номера это текст, а не разделитель (как и до 0.1.2)
+    p = parse(f"01{GTIN}21ФБПЫЮ10ДЩЕ{GS}931234")
+    assert "10" not in p["tail"]
+
+
+def test_russian_prefix_does_not_translate_ascii_code():
+    code = f"01{GTIN}21A.B,C/D?E;F{GS}91EE12{GS}92" + "A/" + "A" * 42
+    p = parse("ъв2" + code)
+    assert p["serial"] == "A.B,C/D?E;F" and p["tail"]["92"].startswith("A/")
+
+
+def test_russian_prefix_counts_as_fnc1():
+    p = parse(f"ъв201{GTIN}21йцукен1", source="camera")
+    assert p["fnc1"] == "]d2"
+
+
+def test_ki_with_bad_sscc_check_digit_is_not_ok():
+    p = parse(f"01{GTIN}21ABC123{GS}00146012345678901237")
+    assert not p["ok"]
+
+
+def test_sscc_with_extra_elements_is_not_ok():
+    assert not parse("(00)146012345678901236(92)x")["ok"]
+
+
+def test_formats_keep_ai00():
+    p = parse(f"(01){GTIN}(21)ABC123(00)146012345678901236")
+    assert "(00)146012345678901236" in formats(p)["hri"]
