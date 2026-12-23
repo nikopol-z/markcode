@@ -198,3 +198,22 @@ def test_unicode_digits_do_not_crash():
     assert not p["ok"]
     p = parse("01" + "٠٤٦٠١٢٣٤٥٦٧٨٩٣" + "21abc")
     assert not p["ok"]
+
+
+def test_russian_layout_with_symbology_prefix():
+    # префикс ]d2 при русской раскладке сканер печатает как «ъв2»
+    en = f"01{GTIN}21qwerty1"
+    ru = en.translate(str.maketrans("qwerty", "йцукен"))
+    p = parse("ъв2" + ru)
+    assert p["cis"] == en, p["problems"]
+    assert any("]d2" in x for x in p["fixes"])
+
+
+def test_sscc_with_junk_is_not_ok():
+    p = parse(f"00146012345678901236{GS}XYZ")
+    assert p["kind"] == "sscc" and not p["ok"]
+
+
+def test_ki_with_ai00_stays_ki():
+    p = parse(f"01{GTIN}21{SER13}{GS}00146012345678901236")
+    assert p["kind"] == "ki" and p["cis"] == f"01{GTIN}21{SER13}"

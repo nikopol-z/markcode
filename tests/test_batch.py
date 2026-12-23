@@ -93,3 +93,7 @@ def test_long_glued_line_is_fast():
     t = time.perf_counter()
     split_glued("01046012345678932191" * 5000)
     assert time.perf_counter() - t < 1.0
+
+
+def test_parse_gtin_russian_layout_with_prefix():
+    assert parse_gtin("ъв2" + K1) == "04600000000015"

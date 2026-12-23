@@ -85,6 +85,8 @@ def clean(raw: str) -> tuple[str, list[str]]:
         s, _ = s[1:-1], fixes.append("сняты кавычки")
     elif s.startswith("«") and s.endswith("»"):
         s, _ = s[1:-1], fixes.append("сняты кавычки")
+    if _CYR.search(s):   # до префикса и GS: при русской раскладке ]d2 приходит как «ъв2»
+        s, _ = s.translate(_RU2EN), fixes.append("исправлена русская раскладка сканера")
     m = _SYMBOLOGY.match(s)
     if m:
         s, _ = s[m.end():], fixes.append(f"убран префикс сканера {m.group(1)}")
@@ -92,8 +94,6 @@ def clean(raw: str) -> tuple[str, list[str]]:
         s, _ = _GS_TEXT.sub(GS, s), fixes.append("GS, записанный текстом, заменён на настоящий")
     if s.startswith(GS):   # FNC1 в начале DataMatrix — служебный, в код не входит
         s = s.lstrip(GS)
-    if _CYR.search(s):
-        s, _ = s.translate(_RU2EN), fixes.append("исправлена русская раскладка сканера")
     if " " in s and not s.startswith("("):
         # пробелы внутри серийного номера допустимы только в записи со скобками; иначе это мусор при вставке
         s2 = s.replace(" ", "")
@@ -270,12 +270,14 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
     gtin, serial = d.get(head, ""), d.get("21", "")
     if head == "02":
         r["kind"] = "kitu"
-    elif "00" in d:
+    elif "00" in d and "01" not in d:
         r["kind"] = "sscc"
     else:
         r["kind"] = "ki"
     if r["kind"] == "sscc":
-        r.update(cis=d["00"], ok=gs1_check_ok(d["00"]))
+        if not gs1_check_ok(d["00"]):
+            r["problems"].append("Неверная контрольная цифра SSCC")
+        r.update(cis=d["00"], ok=not r["problems"])
         return r
     r["gtin"], r["serial"] = gtin, serial
     r["tail"] = {a: v for a, v in d.items() if a not in (head, "21", "?")}
