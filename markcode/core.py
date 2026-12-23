@@ -267,6 +267,8 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
             r["problems"].append(f"AI ({a}) должен быть длиной {n}, а в коде {len(v)}")
         elif a in _NUMERIC and v and not _digits(v):
             r["problems"].append(f"AI ({a}) должен состоять из цифр")
+    if "00" in d and ("01" in d or "02" in d):
+        r["problems"].append("В коде одновременно SSCC (00) и GTIN (01/02): это разные коды")
     if "00" in d and len(d["00"]) == 18 and not gs1_check_ok(d["00"]):
         r["problems"].append("Неверная контрольная цифра SSCC")
     if "?" in d:

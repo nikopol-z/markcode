@@ -248,3 +248,7 @@ def test_sscc_with_extra_elements_is_not_ok():
 def test_formats_keep_ai00():
     p = parse(f"(01){GTIN}(21)ABC123(00)146012345678901236")
     assert "(00)146012345678901236" in formats(p)["hri"]
+
+
+def test_code_with_both_sscc_and_gtin_is_not_ok():
+    assert not parse("(00)146012345678901236(01)04601234567893(21)ABC123")["ok"]

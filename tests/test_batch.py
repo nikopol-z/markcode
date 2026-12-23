@@ -97,3 +97,7 @@ def test_long_glued_line_is_fast():
 
 def test_parse_gtin_russian_layout_with_prefix():
     assert parse_gtin("ъв2" + K1) == "04600000000015"
+
+
+def test_parse_gtin_ean_with_russian_prefix():
+    assert parse_gtin("ъУ04601234567893") == "04601234567893"
