@@ -15,7 +15,7 @@ markcode разбирает именно такие строки:
 - GS, записанный текстом: `<GS>`, `{GS}`, `\x1d`, `\u001d`, `␝`, `<FNC1>`…;
 - код, набранный сканером при **русской раскладке** (`й` → `q`, `э` → `'`, `ж` → `;`…);
 - префиксы символики сканера `]d2`, `]C1`, `]Q3`;
-- КИТУ (`02`), SSCC (`00`), EAN-13/EAN-8/UPC-A/GTIN-14, пачка сигарет (29 символов без AI);
+- КИТУ (`02`), SSCC (`00`), этикетка упаковки GS1-128 ((00)(02)(37)… — по SSCC; КИТУ строкой GS1-128 — вся строка в `full` и `candidates`), EAN-13/EAN-8/UPC-A/GTIN-14, пачка сигарет (29 символов без AI);
 - склеенные в одну строку сканы и вставка списком.
 
 И подсказывает, что не так: неверная контрольная цифра GTIN, неполный хвост, подпись `92` не той длины,
@@ -24,9 +24,9 @@ markcode разбирает именно такие строки:
 ## Установка
 
 ```bash
-pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.1.1"
+pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.1.2"
 # с чтением кодов с фото/PDF и печатью DataMatrix:
-pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.1.1"
+pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.1.2"
 ```
 
 Python 3.10+.

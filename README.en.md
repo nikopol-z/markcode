@@ -14,7 +14,7 @@ Generic GS1 parsers handle the standard but break on what real scanners, 1C and 
 - GS written as text: `<GS>`, `{GS}`, `\x1d`, `\u001d`, `␝`, `<FNC1>`…;
 - codes typed by a scanner in the **Russian keyboard layout**;
 - scanner symbology prefixes `]d2`, `]C1`, `]Q3`;
-- KITU (`02`), SSCC (`00`), EAN-13/EAN-8/UPC-A/GTIN-14, cigarette packs (29 chars, no AIs);
+- KITU (`02`), SSCC (`00`), GS1-128 package labels ((00)(02)(37)… — by SSCC; a KITU registered as a GS1-128 string — the whole string in `full` and `candidates`), EAN-13/EAN-8/UPC-A/GTIN-14, cigarette packs (29 chars, no AIs);
 - glued scans and pasted lists.
 
 It also explains what's wrong: bad GTIN check digit, incomplete tail, wrong `92` length, scanner not sending GS or
@@ -23,8 +23,8 @@ FNC1, label printed as plain DataMatrix instead of GS1 DataMatrix. Messages are 
 ## Install
 
 ```bash
-pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.1.1"
-pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.1.1"   # photo/PDF reading, DataMatrix PNG
+pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.1.2"
+pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.1.2"   # photo/PDF reading, DataMatrix PNG
 ```
 
 ## Usage
