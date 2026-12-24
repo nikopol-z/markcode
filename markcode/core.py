@@ -257,7 +257,10 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
         elif re.match(r"(0[12]\d{14}|00\d{18})\d\d", s, re.ASCII):
             # КИТУ в формате GS1-128 без GS (как его показывает ЧЗ): идентификатор — вся строка целиком
             head = s[:2]
-            r.update(kind="kitu", input="код упаковки GS1-128 без разделителей GS", cis=s, full=s)
+            r.update(kind="kitu", input="код упаковки GS1-128 без разделителей GS", cis=s, full=s, certain=False)
+            if any(rx.search(s) for name, rx in _TAILS if name != "93") or re.search(r"21.+93.{4}$", s, re.S):
+                r["problems"].append("Похоже на код с криптохвостом без разделителей GS: границы не определить — "
+                                     "нужен код с GS (камера или настроенный сканер)")
             if head == "00":
                 r["elements"] = [("00", s[2:20]), ("?", s[20:])]
                 good = gs1_check_ok(s[2:20])
@@ -295,7 +298,7 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
         r["problems"].append(f"Непонятный фрагмент: «{d['?'][:20]}»")
     head = "02" if "02" in d and "01" not in d else "01"
     gtin, serial = d.get(head, ""), d.get("21", "")
-    crypto = ("91" in d and "92" in d) or "93" in d
+    crypto = any(a in d for a in ("91", "92", "93"))
     # вся строка без GS: так ЧЗ хранит КИТУ, заданный участником в формате GS1-128
     whole = "".join(a + v for a, v in elements if a != "?") if not crypto and "?" not in d else ""
     if "00" in d and "01" not in d:
@@ -384,7 +387,8 @@ def formats(p: dict) -> dict[str, str]:
     if p["kind"] in ("sscc", "tobacco_pack") or p["cis"] == p.get("full"):
         return {"ki": p["cis"]}
     head = "02" if p["kind"] == "kitu" else "01"
-    tail_order = [a for a in ("8005", "91", "92", "93", "3103", "17", "10", "11", "7003", "240", "37", "00") if a in p["tail"]]
+    tail_order = [a for a in ("8005", "91", "92", "93", "3103", "17", "10", "11", "7003", "240", "37", "15", "400", "410", "420", "00")
+                  if a in p["tail"]]
     full = p["cis"] + "".join(GS + a + p["tail"][a] for a in tail_order)
     brackets = f"({head}){p['gtin']}(21){p['serial']}"   # 1С хранит и показывает код без криптохвоста
     hri = f"({head}){p['gtin']}(21){p['serial']}" + "".join(f"({a}){p['tail'][a]}" for a in tail_order)

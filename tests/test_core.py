@@ -291,3 +291,19 @@ def test_sscc_with_order_number_is_ok():
 
 def test_formats_of_whole_string_kitu_is_just_the_code():
     assert formats(parse(KITU_FULL)) == {"ki": KITU_FULL}
+
+
+def test_crypto_code_without_gs_is_not_whole_string_kitu():
+    p = parse(f"01{GTIN}17311120" + "21ABC123" + "93ABCD")
+    assert not p["ok"]
+
+
+def test_incomplete_crypto_tail_gives_no_whole_string():
+    p = parse(f"01{GTIN}21ABC123{GS}3740{GS}91EE12")
+    assert p["full"] == "" and p["candidates"] == []
+
+
+def test_formats_keep_logistic_ais():
+    p = parse(f"01{GTIN}21ABC123{GS}400ZAKAZ")
+    f = formats(p)
+    assert "(400)ZAKAZ" in f["hri"] and f"{GS}400ZAKAZ" in f["full"]
