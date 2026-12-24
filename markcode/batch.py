@@ -93,7 +93,9 @@ def parse_gtin(raw: str) -> str | None:
     s = _SYMBOLOGY.sub("", raw.strip())
     if re.fullmatch(r"\d{8}|\d{12,14}", s, re.ASCII):
         return s.zfill(14) if gs1_check_ok(s) else None
-    s, _ = clean(s)
+    s, _ = clean(s)   # снимает и префикс, набранный в русской раскладке («ъУ0» — это ]E0)
+    if re.fullmatch(r"\d{8}|\d{12,14}", s, re.ASCII):
+        return s.zfill(14) if gs1_check_ok(s) else None
     m = re.match(r"\(?0[12]\)?(\d{14})", s.lstrip(GS), re.ASCII)   # отсканировали код маркировки: берём из него GTIN
     return m.group(1) if m and gs1_check_ok(m.group(1)) else None
 

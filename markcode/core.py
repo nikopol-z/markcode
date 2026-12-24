@@ -53,6 +53,9 @@ _RU = "йцукенгшщзхъфывапролджэячсмитьбюё" + "Й
 _EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`" + 'QWERTYUIOP{}ASDFGHJKL:"ZXCVBNM<>~' + '/@#$^&?|'
 _RU2EN = str.maketrans(_RU, _EN)
 _CYR = re.compile("[А-Яа-яЁё]")
+# Префикс символики, напечатанный в русской раскладке: ]d2 → «ъв2», ]C1 → «ъС1»…
+_SYMBOLOGY_RU = re.compile("^(" + "|".join(re.escape(p.translate(str.maketrans(_EN, _RU)))
+                                         for p in ("]d2", "]C1", "]Q3", "]e0", "]E0")) + ")")
 
 # Хвост справа, если GS потерян. Порядок важен: от самого длинного.
 _TAILS = [
@@ -85,9 +88,9 @@ def clean(raw: str) -> tuple[str, list[str]]:
         s, _ = s[1:-1], fixes.append("сняты кавычки")
     elif s.startswith("«") and s.endswith("»"):
         s, _ = s[1:-1], fixes.append("сняты кавычки")
-    m = _SYMBOLOGY.match(s)
+    m = _SYMBOLOGY.match(s) or _SYMBOLOGY_RU.match(s)
     if m:
-        s, _ = s[m.end():], fixes.append(f"убран префикс сканера {m.group(1)}")
+        s, _ = s[m.end():], fixes.append(f"убран префикс сканера {m.group(1).translate(_RU2EN)}")
     if _GS_TEXT.search(s):
         s, _ = _GS_TEXT.sub(GS, s), fixes.append("GS, записанный текстом, заменён на настоящий")
     if s.startswith(GS):   # FNC1 в начале DataMatrix — служебный, в код не входит
@@ -180,7 +183,7 @@ def lead_fnc1(raw: str) -> str:
     """Как пришёл ведущий FNC1 DataMatrix: «GS» (камера и часть сканеров), «]d2» (префикс символики) или «» —
     признака нет. Сам FNC1 — не символ, в тексте его можно увидеть только так."""
     t = raw.strip(" \t\r\n").lstrip("\"'«`")   # не strip(): для Python GS (\x1d) — тоже пробельный символ
-    if t.startswith("]d2"):
+    if t.startswith("]d2") or t.startswith("ъв2"):   # «ъв2» — ]d2 в русской раскладке
         return "]d2"
     return "GS" if _GS_TEXT.sub(GS, t[:8]).startswith(GS) else ""
 
@@ -264,18 +267,25 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
             r["problems"].append(f"AI ({a}) должен быть длиной {n}, а в коде {len(v)}")
         elif a in _NUMERIC and v and not _digits(v):
             r["problems"].append(f"AI ({a}) должен состоять из цифр")
+    if "00" in d and ("01" in d or "02" in d):
+        r["problems"].append("В коде одновременно SSCC (00) и GTIN (01/02): это разные коды")
+    if "00" in d and len(d["00"]) == 18 and not gs1_check_ok(d["00"]):
+        r["problems"].append("Неверная контрольная цифра SSCC")
     if "?" in d:
         r["problems"].append(f"Непонятный фрагмент: «{d['?'][:20]}»")
     head = "02" if "02" in d and "01" not in d else "01"
     gtin, serial = d.get(head, ""), d.get("21", "")
     if head == "02":
         r["kind"] = "kitu"
-    elif "00" in d:
+    elif "00" in d and "01" not in d:
         r["kind"] = "sscc"
     else:
         r["kind"] = "ki"
     if r["kind"] == "sscc":
-        r.update(cis=d["00"], ok=gs1_check_ok(d["00"]))
+        extra = [a for a in d if a != "00"]
+        if extra:
+            r["problems"].append("В SSCC лишние элементы: " + ", ".join(f"({a})" for a in extra))
+        r.update(cis=d["00"], ok=not r["problems"])
         return r
     r["gtin"], r["serial"] = gtin, serial
     r["tail"] = {a: v for a, v in d.items() if a not in (head, "21", "?")}
@@ -338,7 +348,7 @@ def formats(p: dict) -> dict[str, str]:
     if p["kind"] in ("sscc", "tobacco_pack"):
         return {"ki": p["cis"]}
     head = "02" if p["kind"] == "kitu" else "01"
-    tail_order = [a for a in ("8005", "91", "92", "93", "3103", "17", "10", "11", "7003", "240", "37") if a in p["tail"]]
+    tail_order = [a for a in ("8005", "91", "92", "93", "3103", "17", "10", "11", "7003", "240", "37", "00") if a in p["tail"]]
     full = p["cis"] + "".join(GS + a + p["tail"][a] for a in tail_order)
     brackets = f"({head}){p['gtin']}(21){p['serial']}"   # 1С хранит и показывает код без криптохвоста
     hri = f"({head}){p['gtin']}(21){p['serial']}" + "".join(f"({a}){p['tail'][a]}" for a in tail_order)
