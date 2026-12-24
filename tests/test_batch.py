@@ -101,3 +101,11 @@ def test_parse_gtin_russian_layout_with_prefix():
 
 def test_parse_gtin_ean_with_russian_prefix():
     assert parse_gtin("ъУ04601234567893") == "04601234567893"
+
+
+def test_to_hri_of_whole_string_kitu_needs_gs():
+    import pytest
+    from markcode import CodeError
+    from markcode.batch import to_hri
+    with pytest.raises(CodeError):          # без GS границы переменных AI не определить
+        to_hri("01" + "04601234567893" + "17311120" + "21ABC123")
