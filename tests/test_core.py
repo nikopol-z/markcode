@@ -250,5 +250,44 @@ def test_formats_keep_ai00():
     assert "(00)146012345678901236" in formats(p)["hri"]
 
 
-def test_code_with_both_sscc_and_gtin_is_not_ok():
-    assert not parse("(00)146012345678901236(01)04601234567893(21)ABC123")["ok"]
+def test_code_with_both_sscc_and_gtin_is_ok():
+    # GS1 разрешает (00) вместе с (01): логистическая единица, которая сама торговая единица
+    p = parse("(00)146012345678901236(01)04601234567893(21)ABC123")
+    assert p["ok"] and p["kind"] == "ki"
+
+
+SSCC = "146012345678901236"
+# КИТУ в формате GS1-128 (выдуманные значения): этикетка коробки с количеством, партией и сроком
+KITU_FULL = f"01{GTIN}17311120" + "10ABC123" + "3700010" + "2100085"
+
+
+def test_kitu_gs1_128_with_gs_offers_whole_string_first():
+    p = parse(f"01{GTIN}17311120" + f"10ABC123{GS}3700010{GS}2100085")
+    assert p["candidates"][0] == KITU_FULL
+    assert f"01{GTIN}2100085" in p["candidates"]
+    assert p["full"] == KITU_FULL
+
+
+def test_kitu_gs1_128_without_gs_is_whole_string():
+    p = parse(KITU_FULL)
+    assert p["kind"] == "kitu" and p["cis"] == KITU_FULL and p["ok"]
+
+
+def test_ki_with_crypto_tail_has_no_whole_string_candidate():
+    p = parse(f"01{GTIN}21{SER13}{GS}91EE12{GS}92{SIG44}")
+    assert p["candidates"] == [] and p["full"] == ""
+
+
+def test_pallet_label_gs1_128_is_sscc():
+    p = parse(f"(00){SSCC}(02){GTIN}(37)40(10)L1(17)311120")
+    assert p["kind"] == "sscc" and p["ok"] and p["cis"] == SSCC
+    assert p["tail"] == {"02": GTIN, "37": "40", "10": "L1", "17": "311120"}
+    assert p["candidates"] == [f"00{SSCC}", f"00{SSCC}02{GTIN}3740" + "10L117311120"]
+
+
+def test_sscc_with_order_number_is_ok():
+    assert parse(f"(00){SSCC}(400)ZAKAZ-1")["ok"]
+
+
+def test_formats_of_whole_string_kitu_is_just_the_code():
+    assert formats(parse(KITU_FULL)) == {"ki": KITU_FULL}

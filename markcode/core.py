@@ -7,6 +7,9 @@
 - GS, записанный текстом: <GS>, {GS}, [GS], \\x1d, \\u001d, ␝ (U+241D);
 - код, набранный сканером при русской раскладке (й→q, э→', ж→;, .→/ …);
 - КИТУ (02 + GTIN + 21 + серийный), SSCC (00 + 18 цифр), EAN-13/EAN-8/UPC-A/GTIN-14,
+- этикетка упаковки GS1-128: (00) SSCC с (02)(37)(10)(17)(400)… — идентификатор SSCC; КИТУ, который участник
+  задал строкой GS1-128 (например, 01 + 17 + 10 + 37 + 21 без криптохвоста), — в ЧЗ хранится вся строка без GS,
+  она возвращается в full и в candidates;
   пачка сигарет (29 символов без идентификаторов применения).
 
 Структура КИ в ЧЗ:
@@ -27,15 +30,16 @@ class CodeError(ValueError):
     """Код не удалось разобрать или преобразовать."""
 
 # Идентификаторы применения GS1, которые встречаются в кодах ЧЗ: AI → фиксированная длина значения (None — переменная)
-AI = {"00": 18, "01": 14, "02": 14, "10": None, "11": 6, "17": 6, "21": None, "240": None, "37": None,
-      "91": None, "92": None, "93": None, "3103": 6, "7003": 10, "8005": 6}
+AI = {"00": 18, "01": 14, "02": 14, "10": None, "11": 6, "15": 6, "17": 6, "21": None, "240": None, "37": None,
+      "400": None, "410": 13, "420": None, "91": None, "92": None, "93": None, "3103": 6, "7003": 10, "8005": 6}
 AI_NAMES = {"00": "SSCC", "01": "GTIN", "02": "GTIN вложенного товара", "10": "Партия", "11": "Дата производства",
-            "17": "Годен до", "21": "Серийный номер", "240": "Доп. идентификатор", "37": "Количество",
+            "15": "Годен до (лучше употребить)", "400": "Номер заказа", "410": "GLN получателя",
+            "420": "Почтовый индекс получателя", "17": "Годен до", "21": "Серийный номер", "240": "Доп. идентификатор", "37": "Количество",
             "91": "Ключ проверки", "92": "Код проверки (подпись)", "93": "Код проверки", "3103": "Вес нетто, кг",
             "7003": "Срок годности (дата и время)", "8005": "Максимальная розничная цена"}
 _AI_ORDER = sorted(AI, key=len, reverse=True)
 # AI с числовым значением (цифры ASCII)
-_NUMERIC = {"00", "01", "02", "11", "17", "3103", "7003", "8005", "37"}
+_NUMERIC = {"00", "01", "02", "11", "15", "17", "410", "3103", "7003", "8005", "37"}
 MAX_SERIAL = 20   # AI 21: до 20 символов (GS1 General Specifications)
 
 
@@ -193,7 +197,7 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
     source — откуда строка: «camera» (камера телефона) или пусто (сканер, вставка)."""
     s, fixes = clean(raw)
     r: dict = {"raw": raw, "kind": "unknown", "input": "", "fixes": fixes, "gtin": "", "serial": "", "cis": "",
-               "tail": {}, "elements": [], "gs": GS in s, "crypto": False, "certain": True, "candidates": [],
+               "tail": {}, "elements": [], "gs": GS in s, "crypto": False, "certain": True, "candidates": [], "full": "",
                "fnc1": None, "source": source, "problems": [], "notes": [], "hints": [], "ok": False}
     if not s:
         r["problems"].append("Пустая строка")
@@ -250,6 +254,22 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
                      tail={"МРЦ": s[21:25], "код": s[25:]}, crypto=True, ok=True)
             r["elements"] = [("01", s[:14]), ("21", s[14:21]), ("МРЦ", s[21:25]), ("код", s[25:])]
             return r
+        elif re.match(r"(0[12]\d{14}|00\d{18})\d\d", s, re.ASCII):
+            # КИТУ в формате GS1-128 без GS (как его показывает ЧЗ): идентификатор — вся строка целиком
+            head = s[:2]
+            r.update(kind="kitu", input="код упаковки GS1-128 без разделителей GS", cis=s, full=s)
+            if head == "00":
+                r["elements"] = [("00", s[2:20]), ("?", s[20:])]
+                good = gs1_check_ok(s[2:20])
+            else:
+                r["gtin"] = s[2:16]
+                r["elements"] = [(head, s[2:16]), ("?", s[16:])]
+                good = gs1_check_ok(s[2:16])
+            if not good:
+                r["problems"].append("Неверная контрольная цифра " + ("SSCC" if head == "00" else "GTIN"))
+            r["notes"].append("Код упаковки (КИТУ) в формате GS1-128: в ЧЗ проверяется вся строка целиком")
+            r["ok"] = not r["problems"]
+            return r
         else:
             r["problems"].append("Это не похоже на код маркировки: нет 01 + GTIN + 21 в начале")
             return r
@@ -267,25 +287,34 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
             r["problems"].append(f"AI ({a}) должен быть длиной {n}, а в коде {len(v)}")
         elif a in _NUMERIC and v and not _digits(v):
             r["problems"].append(f"AI ({a}) должен состоять из цифр")
-    if "00" in d and ("01" in d or "02" in d):
-        r["problems"].append("В коде одновременно SSCC (00) и GTIN (01/02): это разные коды")
+    if "01" in d and "02" in d:
+        r["problems"].append("В коде одновременно (01) и (02): по правилам GS1 так нельзя")
     if "00" in d and len(d["00"]) == 18 and not gs1_check_ok(d["00"]):
         r["problems"].append("Неверная контрольная цифра SSCC")
     if "?" in d:
         r["problems"].append(f"Непонятный фрагмент: «{d['?'][:20]}»")
     head = "02" if "02" in d and "01" not in d else "01"
     gtin, serial = d.get(head, ""), d.get("21", "")
-    if head == "02":
-        r["kind"] = "kitu"
-    elif "00" in d and "01" not in d:
+    crypto = ("91" in d and "92" in d) or "93" in d
+    # вся строка без GS: так ЧЗ хранит КИТУ, заданный участником в формате GS1-128
+    whole = "".join(a + v for a, v in elements if a != "?") if not crypto and "?" not in d else ""
+    if "00" in d and "01" not in d:
         r["kind"] = "sscc"
+    elif head == "02":
+        r["kind"] = "kitu"
     else:
         r["kind"] = "ki"
     if r["kind"] == "sscc":
-        extra = [a for a in d if a != "00"]
-        if extra:
-            r["problems"].append("В SSCC лишние элементы: " + ", ".join(f"({a})" for a in extra))
+        # этикетка логистической единицы GS1-128: SSCC + (02)(37)(10)(17)(400)… — идентификатор SSCC
+        signed = [a for a in ("91", "92", "93") if a in d]
+        if signed:
+            r["problems"].append("У SSCC не бывает криптохвоста: " + ", ".join(f"({a})" for a in signed))
+        r["tail"] = {a: v for a, v in d.items() if a not in ("00", "?")}
         r.update(cis=d["00"], ok=not r["problems"])
+        if whole and whole != "00" + d["00"]:
+            r["full"] = whole
+            r["candidates"] = ["00" + d["00"], whole]
+            r["notes"].append("Этикетка транспортной упаковки GS1-128: в ЧЗ проверяется SSCC, затем вся строка")
         return r
     r["gtin"], r["serial"] = gtin, serial
     r["tail"] = {a: v for a, v in d.items() if a not in (head, "21", "?")}
@@ -297,6 +326,13 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
     if not serial:
         r["problems"].append("Нет серийного номера (21)")
     r["cis"] = f"{head}{gtin}21{serial}" if gtin and serial else ""
+    if whole and r["cis"] and whole != r["cis"]:
+        r["full"] = whole
+        cands = r["candidates"] or [r["cis"]]
+        # (37) — количество вложений: признак упаковки, а не единицы товара
+        r["candidates"] = [whole] + cands if "37" in d else cands + [whole]
+        r["notes"].append("Если это код упаковки (КИТУ) в формате GS1-128, в ЧЗ он хранится всей строкой: "
+                          "проверяются оба варианта")
 
     # структура хвоста
     if "92" in d and len(d["92"]) not in (44, 88):
@@ -345,7 +381,7 @@ def formats(p: dict) -> dict[str, str]:
     GS1-кодировщика), для 1С (скобки, без хвоста), экранированный и base64."""
     if not p.get("cis"):
         return {}
-    if p["kind"] in ("sscc", "tobacco_pack"):
+    if p["kind"] in ("sscc", "tobacco_pack") or p["cis"] == p.get("full"):
         return {"ki": p["cis"]}
     head = "02" if p["kind"] == "kitu" else "01"
     tail_order = [a for a in ("8005", "91", "92", "93", "3103", "17", "10", "11", "7003", "240", "37", "00") if a in p["tail"]]
