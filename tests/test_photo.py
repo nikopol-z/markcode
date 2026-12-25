@@ -1,0 +1,115 @@
+"""Плохие фото: повторы с обработкой и разбор по сетке клеток. Снимки рисует tools/photo_bench.py, коды выдуманные."""
+import io
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("zxingcpp")
+Image = pytest.importorskip("PIL.Image")
+np = pytest.importorskip("numpy")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+
+import photo_bench as bench  # noqa: E402
+from PIL import ImageDraw, ImageFilter  # noqa: E402
+
+from markcode import grid  # noqa: E402
+from markcode.image import _scan, decode_file, read_photo  # noqa: E402
+
+
+def _png(img) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _encode(data, ne):
+    """Слова коррекции (деление на порождающий многочлен) — независимо от декодера."""
+    g = [1]
+    for i in range(1, ne + 1):
+        g = grid._pmul([1, grid.EXP[i]], g)
+    rem = list(data) + [0] * ne
+    for i in range(len(data)):
+        f = rem[i]
+        for j, a in enumerate(g):
+            rem[i + j] ^= grid._mul(f, a)
+    return list(data) + rem[len(data):]
+
+
+@pytest.mark.parametrize("errors, erased", [(0, 0), (21, 0), (10, 22), (0, 42), (15, 12)])
+def test_rs_corrects_up_to_limit(errors, erased):
+    rnd = random.Random(errors * 100 + erased)
+    good = _encode([rnd.randrange(256) for _ in range(86)], 42)
+    for _ in range(5):
+        spots, bad = rnd.sample(range(128), errors + erased), good[:]
+        for p in spots:
+            bad[p] ^= rnd.randrange(1, 256)
+        got = grid.rs_correct(bad, spots[errors:], 42)
+        assert got and got[0] == good and got[1] == errors
+
+
+def test_rs_refuses_noise():
+    rnd = random.Random(3)
+    assert all(grid.rs_correct([rnd.randrange(256) for _ in range(128)], [], 42) is None for _ in range(30))
+
+
+@pytest.mark.parametrize("n", list(grid.SIZES))
+def test_layout_matches_zxing(n):
+    """Символ каждого размера, нарисованный по нашей раскладке, читает zxing."""
+    data, ecc, blocks = grid.SIZES[n]
+    words = [232] + [ord("A") + 1 + i % 26 for i in range(data - 1)]
+    full = np.zeros(data + ecc, int)
+    for b in range(blocks):
+        full[b::blocks] = _encode(words[b::blocks], ecc // blocks)
+    import zxingcpp
+    got = _scan(zxingcpp, grid.draw(full, n))
+    assert got and got[0].endswith("".join(chr(w - 1) for w in words[1:]))
+
+
+def _shot(blur, seed):
+    bench.KINDS["тест"] = ((5, 6), (blur, blur), (.8, 1), 0, (88, 92), 3, .03)
+    rnd = random.Random(seed)
+    code = bench.fake_code(rnd)
+    return code, bench.shot(code, "тест", rnd)
+
+
+def test_blurred_photo_restored_by_grid(monkeypatch):
+    code, data = _shot(.5, 5)
+    monkeypatch.setattr("markcode.image._retry", lambda *a: [])   # повторы тут иногда справляются сами: проверяем сетку
+    quick = read_photo(data)
+    assert quick.codes == [] and quick.suspect                    # обычным чтением не берётся, но код виден
+    deep = read_photo(data, deep=True, budget=120)
+    assert deep.codes == [code] and deep.restored
+
+
+def test_torn_corner_restored_by_grid():
+    """Порванный угол у начала «L»: zxing не находит символ, сетка находит."""
+    code = bench.fake_code(random.Random(11))
+    sym = bench.symbol(code).resize((bench.symbol(code).width * 8,) * 2, Image.NEAREST)
+    page = Image.new("L", (sym.width + 160, sym.height + 160), 215)
+    page.paste(sym.point(lambda v: 40 + v * 170 // 255), (80, 80))
+    ImageDraw.Draw(page).ellipse((55, 80 + sym.height - 45, 125, 80 + sym.height + 25), fill=215)
+    symbol = grid.read(page.filter(ImageFilter.GaussianBlur(2)), 120)
+    import zxingcpp
+    assert symbol is not None and _scan(zxingcpp, symbol) == [code]
+
+
+def test_good_photo_not_marked_restored():
+    code, data = _shot(.1, 7)
+    got = read_photo(data)
+    assert got.codes == [code] and not got.restored and not got.suspect
+    assert decode_file(data, "x.jpg") == [code]
+
+
+def test_photo_without_code():
+    blank = read_photo(_png(Image.new("L", (400, 300), 230)))
+    assert blank.codes == [] and not blank.suspect
+    noise = Image.effect_noise((500, 500), 90)
+    assert read_photo(_png(noise), deep=True, budget=15).codes == []
+
+
+def test_restored_code_needs_valid_gtin():
+    from markcode.image import _plausible
+    assert _plausible("010460000000000821abc") and not _plausible("010460000000000921abc")
+    assert not _plausible("") and not _plausible("просто текст")
