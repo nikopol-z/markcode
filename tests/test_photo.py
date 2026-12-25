@@ -112,4 +112,40 @@ def test_photo_without_code():
 def test_restored_code_needs_valid_gtin():
     from markcode.image import _plausible
     assert _plausible("010460000000000821abc") and not _plausible("010460000000000921abc")
-    assert not _plausible("") and not _plausible("просто текст")
+    assert _plausible("01000000000009abcdefg1234abcd")                 # табак: GTIN сам начинается с 01
+    assert not _plausible("0104600000000008") and not _plausible("") and not _plausible("просто текст")
+
+
+def _code128(text):
+    import zxingcpp
+    im = zxingcpp.create_barcode(text, zxingcpp.BarcodeFormat.Code128).to_image(scale=3)
+    page = Image.new("L", (im.shape[1] + 80, im.shape[0] + 80), 255)
+    page.paste(Image.frombytes("L", (im.shape[1], im.shape[0]), bytes(memoryview(im))), (40, 40))
+    return _png(page)
+
+
+def test_sscc_only_exact():
+    assert read_photo(_code128("00146806456217410674")).sscc == ["00146806456217410674"]
+    assert read_photo(_code128("A00000000000000000000")).sscc == []    # буква: это не SSCC
+
+
+@pytest.mark.parametrize("size", [(1, 4000), (4000, 1), (1, 1), (3, 9000), (5000, 40)])
+def test_odd_sizes_do_not_crash(size):
+    assert read_photo(_png(Image.new("L", size, 255)), deep=True, budget=5).codes == []
+
+
+def test_small_code_on_wide_scan():
+    """Широкий скан: уменьшение перед повторами не должно терять мелкий код."""
+    code = bench.fake_code(random.Random(4))
+    sym = bench.symbol(code).resize((bench.symbol(code).width * 3,) * 2, Image.NEAREST)
+    page = Image.new("L", (9000, 300), 255)
+    page.paste(sym.rotate(45, expand=True, fillcolor=255, resample=Image.BICUBIC), (4000, 40))
+    assert decode_file(_png(page), "x.png") == [code]
+
+
+def test_zero_budget_stops():
+    import time
+    _, data = _shot(.6, 9)
+    t = time.monotonic()
+    assert grid.read(Image.open(io.BytesIO(data)).convert("L"), 0) is None
+    assert time.monotonic() - t < 15

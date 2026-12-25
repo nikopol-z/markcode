@@ -17,7 +17,7 @@ from PIL import Image, ImageFilter
 # сторона символа: (слов данных, слов коррекции, блоков); меньшие размеры полный код маркировки не вмещают
 SIZES = {20: (22, 18, 1), 22: (30, 20, 1), 24: (36, 24, 1), 26: (44, 28, 1), 32: (62, 36, 1), 36: (86, 42, 1),
          40: (114, 48, 1), 44: (144, 56, 1), 48: (174, 68, 1), 52: (204, 84, 2)}
-MIN_MARGIN = 9      # (слов коррекции − стираний) / 2 не меньше этого: ложное решение ≈ 1 / 9! и реже
+MIN_MARGIN = 9      # (слов коррекции − стираний) / 2 не меньше этого: случайный набор слов «сойдётся» ≈ 1 раз на 9!
 EXP, LOG = [1] * 512, [0] * 256
 _x = 1
 for _i in range(255):
@@ -382,8 +382,9 @@ def draw(words, n, scale=6):
 TURNS = ((0, 1, 2, 3), (2, 0, 3, 1), (3, 2, 1, 0), (1, 3, 0, 2))       # какой угол снимка — левый верхний у символа
 
 
-def read(gray, budget=6.0, debug=None):
-    """Чистые изображения найденных символов (для zxing). budget — секунд на снимок."""
+def read(gray, budget=45.0, debug=None):
+    """Чистое изображение найденного символа (для zxing) или None. budget — секунд на снимок; проверяется между
+    шагами, шаг занимает до секунды."""
     end, rng = time.monotonic() + budget, np.random.default_rng(7)
     for quads, side in locate(gray):
         lo = np.maximum(quads[0].min(0) - side * .2, 0).astype(int)
@@ -392,6 +393,8 @@ def read(gray, budget=6.0, debug=None):
         img = np.asarray(crop, float)
         starts = []
         for n in SIZES:
+            if time.monotonic() > end:
+                return None
             if side / n < 1.6:
                 continue
             soft = np.asarray(crop.filter(ImageFilter.GaussianBlur(float(side / n * .35))), float)

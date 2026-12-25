@@ -5,13 +5,14 @@
 Без них импорт модуля работает, а функции бросают CodeError с понятным текстом.
 """
 import io
+import re
 from dataclasses import dataclass, field
 
 from .batch import to_hri
 from .core import CodeError, gs1_check_ok
 
-WORK_SIDE = 1600        # снимок крупнее уменьшается перед повторными попытками: иначе они занимают секунды
-DEEP_BUDGET = 45.0      # секунд на разбор по сетке
+WORK_PIXELS = 3_000_000   # снимок крупнее уменьшается перед повторными попытками: иначе они занимают секунды
+DEEP_BUDGET = 45.0        # секунд на разбор по сетке
 
 
 def _libs():
@@ -29,12 +30,16 @@ def _scan(zxingcpp, img, binarizer=None) -> list[str]:
     return [r.bytes.decode("latin-1") if r.bytes else r.text for r in res if r.valid or r.bytes]
 
 
+def _shrink(gray):
+    from PIL import Image
+    k = (WORK_PIXELS / (gray.width * gray.height)) ** .5
+    return gray if k >= 1 else gray.resize((max(1, round(gray.width * k)), max(1, round(gray.height * k))), Image.LANCZOS)
+
+
 def _retry(zxingcpp, gray, scan):
     """Повторы для снимка, который не прочитался сразу: мелкий, бледный, слегка размытый, с расплывшейся печатью."""
     from PIL import Image, ImageFilter, ImageOps
-    if max(gray.size) > WORK_SIDE:
-        k = WORK_SIDE / max(gray.size)
-        gray = gray.resize((max(1, round(gray.width * k)), max(1, round(gray.height * k))), Image.LANCZOS)
+    source, gray = gray, _shrink(gray)
     local, common, fixed = (zxingcpp.Binarizer.LocalAverage, zxingcpp.Binarizer.GlobalHistogram,
                             zxingcpp.Binarizer.FixedThreshold)
     big = gray.resize((gray.width * 2, gray.height * 2), Image.BICUBIC)
@@ -47,6 +52,8 @@ def _retry(zxingcpp, gray, scan):
         found = scan(make(), binarizer)
         if found:
             return found
+    if source is not gray and source.width * source.height <= 4 * WORK_PIXELS:    # мелкий код на большом снимке
+        return scan(source.resize((source.width * 2, source.height * 2), Image.BICUBIC), local)
     return []
 
 
@@ -63,8 +70,10 @@ class Photo:
 
 def _plausible(code: str) -> bool:
     """Восстановленному коду верим, только если в нём верный GTIN: (01) + 14 цифр или 14 цифр в начале (табак)."""
-    gtin = code[2:16] if code.startswith("01") else code[:14]
-    return len(gtin) == 14 and gtin.isascii() and gtin.isdigit() and gs1_check_ok(gtin)
+    def ok(gtin):
+        return len(gtin) == 14 and gtin.isascii() and gtin.isdigit() and gs1_check_ok(gtin)
+    return (code.startswith("01") and code[16:18] == "21" and len(code) > 18 and ok(code[2:16])) \
+        or (len(code) in (21, 25, 29) and ok(code[:14]))
 
 
 def read_photo(data: bytes, deep: bool = False, budget: float = DEEP_BUDGET) -> Photo:
@@ -86,9 +95,9 @@ def read_photo(data: bytes, deep: bool = False, budget: float = DEEP_BUDGET) -> 
                 if r.bytes:
                     out.append(("codes", r.bytes.decode("latin-1")))
             else:
-                d = "".join(c for c in r.text if c.isascii() and c.isdigit())
-                if len(d) == 20 and d.startswith("00") and gs1_check_ok(d[2:]):
-                    out.append(("sscc", d))
+                m = re.fullmatch(r"(?:\(00\)|00)([0-9]{18})", r.text)      # ровно SSCC: лишние знаки — другой код
+                if m and gs1_check_ok(m[1]):
+                    out.append(("sscc", "00" + m[1]))
         return out
 
     res = Photo()
@@ -102,9 +111,7 @@ def read_photo(data: bytes, deep: bool = False, budget: float = DEEP_BUDGET) -> 
         if deep:
             raise CodeError("Не установлена библиотека numpy: pip install \"markcode[photo]\"") from e
         return res
-    if max(gray.size) > WORK_SIDE:
-        k = WORK_SIDE / max(gray.size)
-        gray = gray.resize((round(gray.width * k), round(gray.height * k)), Image.LANCZOS)
+    gray = _shrink(gray)
     if not deep:
         res.suspect = bool(grid.locate(gray))
         return res
