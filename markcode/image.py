@@ -1,7 +1,7 @@
 """Картинки: чтение GS1 DataMatrix с фото и из PDF, построение DataMatrix полного кода.
 
 Нужны дополнительные библиотеки: pip install "markcode[image]" (zxing-cpp, pillow, pypdfium2),
-для восстановления с плохих фото (read_photo(deep=True)) — "markcode[photo]" (то же и numpy).
+для восстановления с плохих фото (read_photo(deep=True), read_photos) — "markcode[photo]" (то же и numpy).
 Без них импорт модуля работает, а функции бросают CodeError с понятным текстом.
 """
 import io
@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 
 from .batch import to_hri
-from .core import CodeError, gs1_check_ok
+from .core import CodeError, gs1_check_ok, parse
 
 WORK_PIXELS = 3_000_000   # снимок крупнее уменьшается перед повторными попытками: иначе они занимают секунды
 DEEP_BUDGET = 45.0        # секунд на разбор по сетке
@@ -103,6 +103,8 @@ def read_photo(data: bytes, deep: bool = False, budget: float = DEEP_BUDGET) -> 
     res = Photo()
     for kind, code in dict.fromkeys(scan(gray) or _retry(zxingcpp, gray, scan)):
         getattr(res, kind).append(code)
+    if res.sscc and not res.codes:                        # нашёлся только штрихкод упаковки: DataMatrix ищем отдельно
+        res.codes = _retry(zxingcpp, gray, lambda im, b: _scan(zxingcpp, im, b))
     if res.codes or res.sscc:
         return res
     try:
@@ -115,11 +117,46 @@ def read_photo(data: bytes, deep: bool = False, budget: float = DEEP_BUDGET) -> 
     if not deep:
         res.suspect = bool(grid.locate(gray))
         return res
-    symbol = grid.read(gray, budget)
+    symbol = grid.read(gray, budget, check=lambda s, strict: _full(_scan(zxingcpp, s), strict=strict))
     if symbol is not None:
         res.codes = [c for c in _scan(zxingcpp, symbol) if _plausible(c)][:1]
         res.restored = bool(res.codes)
     return res
+
+
+def _full(codes: list, gtin: str = "", strict: bool = True) -> bool:
+    """Прочитан один код с верным GTIN (и тем, что на этикетке, если он известен). strict — ещё и полный, с криптохвостом
+    по правилам parse(): так проверяется каждая попытка уточнения сетки, случайный набор слов этого не проходит."""
+    if len(codes) != 1 or not _plausible(codes[0]):
+        return False
+    p = parse(codes[0])
+    if gtin and p["gtin"] != gtin:
+        return False
+    return not strict or bool(p["ok"] and p["crypto"] and codes[0].startswith("01") and "\x1d" in codes[0])
+
+
+def read_photos(photos: list, gtin: str = "", budget: float = 2 * DEEP_BUDGET) -> Photo:
+    """Несколько фото одного кода и/или GTIN с этикетки (8–14 цифр) — когда по одному фото код не взялся.
+    Снимки складываются, если клетки на них совпадают; снимок другого кода не мешает."""
+    gtin = re.sub(r"\D", "", gtin or "")
+    if gtin:
+        gtin = gtin.zfill(14)
+        if len(gtin) != 14 or not gs1_check_ok(gtin):
+            raise CodeError("GTIN с этикетки введён с ошибкой: контрольная цифра не сходится")
+    zxingcpp, Image = _libs()
+    try:
+        from . import grid
+    except ImportError as e:
+        raise CodeError("Не установлена библиотека numpy: pip install \"markcode[photo]\"") from e
+    grays = []
+    for data in photos:
+        try:
+            grays.append(_shrink(Image.open(io.BytesIO(data)).convert("L")))
+        except Exception as e:  # noqa: BLE001 — любой сбой открытия значит «не картинка»
+            raise CodeError("Файл не удалось открыть как изображение") from e
+    symbol, _ = grid.read_many(grays, gtin, budget, check=lambda s, strict: _full(_scan(zxingcpp, s), gtin, strict))
+    codes = _scan(zxingcpp, symbol) if symbol is not None else []
+    return Photo(codes=codes[:1], restored=bool(codes))
 
 
 def decode_file(data: bytes, filename: str = "") -> list[str]:
