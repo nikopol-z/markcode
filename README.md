@@ -24,11 +24,11 @@ markcode разбирает именно такие строки:
 ## Установка
 
 ```bash
-pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.2.0"
+pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.3.0"
 # с чтением кодов с фото/PDF и печатью DataMatrix:
-pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.2.0"
+pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.3.0"
 # то же и восстановление кодов с плохих фото (numpy):
-pip install "markcode[photo] @ git+https://github.com/nikopol-z/markcode@v0.2.0"
+pip install "markcode[photo] @ git+https://github.com/nikopol-z/markcode@v0.3.0"
 ```
 
 Python 3.10+.
@@ -67,15 +67,17 @@ datamatrix_png(full_code)                                   # PNG с GS1 DataMat
 ### Плохие фото
 
 ```python
-from markcode.image import read_photo
+from markcode.image import read_photo, read_photos
 r = read_photo(data)                       # секунды: zxing и повторы с обработкой снимка
 if not r.codes and not r.sscc and r.suspect:   # не прочиталось, но участок, похожий на DataMatrix, есть
     r = read_photo(data, deep=True)        # до 45 с: разбор по сетке клеток
+r = read_photos([data1, data2], gtin="…")  # не взялось: ещё одно фото того же кода и/или GTIN с этикетки, до 90 с
 r.codes, r.sscc, r.restored                # restored — код восстановлен, попросите сверить
 ```
 
 Разбор по сетке (`markcode/grid.py`) сам находит код на снимке, подгоняет сетку по опорным линиям символа,
-определяет тёмные и светлые клетки и исправляет ошибки кодом Рида–Соломона. Нейросетей и внешних сервисов нет.
+определяет тёмные и светлые клетки и исправляет ошибки кодом Рида–Соломона. Если ошибок слишком много, сетка
+уточняется по самому коду: рисуется ожидаемая картинка, и снимок подгоняется под неё, по кругу. Нейросетей и внешних сервисов нет.
 Код отдаётся, только если коррекция сошлась с запасом и контрольная цифра GTIN верна. Замер на искусственно
 испорченных снимках: `python tools/photo_bench.py`.
 

@@ -15,7 +15,8 @@ import photo_bench as bench  # noqa: E402
 from PIL import ImageDraw, ImageFilter  # noqa: E402
 
 from markcode import grid  # noqa: E402
-from markcode.image import _scan, decode_file, read_photo  # noqa: E402
+from markcode import CodeError  # noqa: E402
+from markcode.image import _full, _scan, decode_file, read_photo, read_photos  # noqa: E402
 
 
 def _png(img) -> bytes:
@@ -149,3 +150,47 @@ def test_zero_budget_stops():
     t = time.monotonic()
     assert grid.read(Image.open(io.BytesIO(data)).convert("L"), 0) is None
     assert time.monotonic() - t < 15
+
+
+def test_strong_blur_restored_by_sharpening(monkeypatch):
+    """Размытие в 0,6 клетки: одной подгонки по линиям мало, помогает уточнение сетки по самому коду."""
+    code, data = _shot(.6, 9)
+    im = Image.open(io.BytesIO(data)).convert("L")
+    monkeypatch.setattr(grid, "solve", lambda *a: None)
+    symbol = grid.read(im, 120, lambda s: _full(_scan(pytest.importorskip("zxingcpp"), s)))
+    assert symbol is not None and _scan(pytest.importorskip("zxingcpp"), symbol) == [code]
+
+
+def test_two_photos_and_foreign_one():
+    """Снимки одного кода складываются; снимок без этого кода не мешает."""
+    bench.KINDS["тест"] = ((5, 6), (.6, .6), (.8, 1), 0, (88, 92), 3, .03)
+    rnd = random.Random(21)
+    code = bench.fake_code(rnd)
+    shots = [bench.shot(code, "тест", rnd) for _ in range(2)]
+    got = read_photos(shots + [_png(Image.new("L", (300, 300), 200))], code[2:16], budget=200)
+    assert got.codes == [code] and got.restored
+
+
+def test_label_gtin_is_checked():
+    code, data = _shot(.5, 5)
+    assert read_photos([data], "04600000000008" if code[2:16] != "04600000000008" else "04607001234567", 40).codes == []
+    with pytest.raises(CodeError, match="контрольная цифра"):
+        read_photos([data], "04600000000009")
+
+
+def test_full_code_check():
+    tail = "\x1d91ABCD\x1d92" + "A" * 44
+    assert _full(["010460000000000821abcdefg" + tail]) and _full(["010460000000000821abcdefg" + tail], "04600000000008")
+    assert not _full(["010460000000000921abcdefg" + tail]) and not _full(["010460000000000821abcdefg"]) and not _full([])
+
+
+def test_padding_matches_real_symbol():
+    """Заполнитель, который угадывает уточнение, совпадает с тем, что пишет кодировщик."""
+    code = "010460000000000821abcdefg\x1d93ABCD"
+    sym = np.asarray(bench.symbol(code).convert("L")) < 128
+    size = sym.shape[0]
+    _, cells = grid.layout(size)
+    words = (sym[cells[..., 0], cells[..., 1]] << np.arange(7, -1, -1)).sum(1)
+    data = grid.SIZES[size][0]
+    start = int(np.argmax(words[:data] == 129))
+    assert start and [int(w) for w in words[start + 1:data]] == [grid._pad(q + 1) for q in range(start + 1, data)]

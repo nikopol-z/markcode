@@ -382,49 +382,265 @@ def draw(words, n, scale=6):
 TURNS = ((0, 1, 2, 3), (2, 0, 3, 1), (3, 2, 1, 0), (1, 3, 0, 2))       # какой угол снимка — левый верхний у символа
 
 
-def read(gray, budget=45.0, debug=None):
-    """Чистое изображение найденного символа (для zxing) или None. budget — секунд на снимок; проверяется между
-    шагами, шаг занимает до секунды."""
-    end, rng = time.monotonic() + budget, np.random.default_rng(7)
+def _picked(gray, end, rng):
+    """По каждому найденному участку: (обрезанный снимок, [(совпадение линий, размер, углы)] — лучшие первыми).
+    Чем меньше символ, тем легче ему случайно «подойти», поэтому берутся не все подряд, а лучшие двое каждого размера
+    после уточнения на сглаженном снимке: верный размер отрывается от остальных. Время вышло — перебор прекращается."""
     for quads, side in locate(gray):
         lo = np.maximum(quads[0].min(0) - side * .2, 0).astype(int)
         hi = (quads[0].max(0) + side * .2).astype(int)
         crop = gray.crop((int(lo[0]), int(lo[1]), min(int(hi[0]), gray.width), min(int(hi[1]), gray.height)))
-        img = np.asarray(crop, float)
-        starts = []
+        picked = []
         for n in SIZES:
-            if time.monotonic() > end:
-                return None
             if side / n < 1.6:
                 continue
+            if time.monotonic() > end:
+                return
             soft = np.asarray(crop.filter(ImageFilter.GaussianBlur(float(side / n * .35))), float)
-            for q in quads:
-                for t in TURNS:
-                    c, s = fit(soft, (q - lo)[list(t)], n, rng, (.8, .8, .5, .3), 60)
-                    starts.append((s, n, c))
-        # Чем меньше символ, тем легче ему случайно «подойти», поэтому сравниваются не все подряд, а лучшие двое
-        # каждого размера после уточнения на сглаженном снимке: верный размер отрывается от остальных
-        starts.sort(key=lambda z: -z[0])
-        picked = []
-        for n in {z[1] for z in starts}:
+            starts = [fit(soft, (q - lo)[list(t)], n, rng, (.8, .8, .5, .3), 60) for q in quads for t in TURNS]
+            starts.sort(key=lambda z: -z[1])
             soft = np.asarray(crop.filter(ImageFilter.GaussianBlur(float(side / n * .2))), float)
-            for _, _, c in [z for z in starts if z[1] == n][:2]:
-                if time.monotonic() > end:
-                    return None
+            for c, _ in starts[:2]:
                 c, s = fit(soft, c, n, rng, (.8, .8, .8, .6, .6, .5, .5, .4, .4, .3, .3, .2), 200)
                 picked.append((s, n, c))
         picked.sort(key=lambda z: -z[0])
+        yield np.asarray(crop, float), picked
+
+
+def read(gray, budget=45.0, check=lambda symbol: True, debug=None):
+    """Чистое изображение найденного символа (для zxing) или None. Сначала быстрое решение по каждому участку, затем
+    уточнение сетки по самому коду. check(изображение) → верить ли результату уточнения. budget — секунд на снимок;
+    проверяется между шагами, шаг занимает до секунды."""
+    return read_many([gray], "", budget, check, debug)[0]
+
+
+# ---------- несколько снимков одного кода и подсказка GTIN ----------
+FINE = (.6, .4, .4, .3, .3, .2, .2, .15, .1, .1, .07, .05, .05)
+SAME = .6           # совпадение клеток двух снимков: один и тот же код даёт 0,8 и выше, разные — около 0,2
+
+
+def _pad(position):
+    """Заполнитель после слова 129 (случайная последовательность 253 состояний); position — номер слова с единицы."""
+    v = 129 + (149 * position) % 253 + 1
+    return v if v <= 254 else v - 254
+
+
+def _start(gtin=""):
+    """Известное начало кода {место слова: слово}: FNC1 01, а если есть GTIN — ещё GTIN и 21."""
+    known = {0: 232, 1: 131}
+    if gtin:
+        known.update({2 + i: int(gtin[2 * i:2 * i + 2]) + 130 for i in range(7)})
+        known[9] = 151
+    return known
+
+
+def _tail(soft, n, known):
+    """known и самый правдоподобный заполнитель: слова после конца кода известны, если угадать, где он кончается."""
+    data = SIZES[n][0]
+    best = (0., known)
+    for start in range(data - 3, 25, -1):
+        pads = {start: 129, **{q: _pad(q + 1) for q in range(start + 1, data)}}
+        w = np.array(list(pads.values()))
+        sign = np.where((w[:, None] >> np.arange(7, -1, -1)) & 1, 1, -1)
+        best = max(best, (float((np.tanh(1.5 * soft[list(pads)]) * sign).sum()), {**known, **pads}), key=lambda z: z[0])
+    return best[1]
+
+
+def _centers(n):
+    j, i = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
+    return np.stack([j.ravel(), i.ravel()])
+
+
+def _unit(v):
+    v = v - v.mean(-1, keepdims=True)
+    return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
+
+
+def _align(img, quad, n, target, rng, steps=None):
+    """Уточнить углы по другому снимку того же кода: сравниваются все клетки, а не только линии. (углы, совпадение)."""
+    uv, best = _centers(n), quad
+    cell = np.linalg.norm(quad[1] - quad[2]) / n / 1.414
+    score = float((_unit(_sample(img, best[None], uv)) @ target)[0])
+    for sd in steps or FINE:
+        cand = best + rng.normal(0, sd * cell, (150, 4, 2)) * (rng.random((150, 4, 1)) < .6)
+        s = _unit(_sample(img, cand, uv)) @ target
+        k = int(s.argmax())
+        if s[k] > score:
+            best, score = cand[k], float(s[k])
+    return best, score
+
+
+def _features(img, quad, n, radius):
+    """Признаки клетки: она сама, соседи и точки внутри неё → [n·n, …]."""
+    e = (np.arange(-radius, n + radius) + .5) / n
+    j, i = np.meshgrid(e, e)
+
+    def at(dx, dy):
+        return _sample(img, quad[None], np.stack([(j + dx / n).ravel(), (i + dy / n).ravel()]))[0].reshape(j.shape)
+    v, r = at(0, 0), radius
+    inner = v[r:-r, r:-r]
+    m, s = inner.mean(), inner.std() + 1e-9
+    f = [v[r + a:r + a + n, r + b:r + b + n] for a in range(-r, r + 1) for b in range(-r, r + 1)]
+    f += [at(*d)[r:-r, r:-r] for d in ((.3, 0), (-.3, 0), (0, .3), (0, -.3))]
+    return np.stack([((x - m) / s).ravel() for x in f] + [np.ones(n * n)], -1)
+
+
+def _predict(sets, n, known, lam=3):
+    """Мягкие решения по всем клеткам [n, n] (больше нуля — тёмная): у каждого снимка своя линейная модель, обученная
+    на линиях и известных словах; ответы складываются. И карта известных клеток (−1 — неизвестна)."""
+    ref, cells = layout(n)
+    truth = ref.copy()
+    for q, w in known.items():
+        truth[cells[q, :, 0], cells[q, :, 1]] = (w >> np.arange(7, -1, -1)) & 1
+    k = truth.ravel() >= 0
+    y = np.where(truth.ravel()[k] == 1, 1., -1.)
+    p = 0
+    for x in sets:
+        a = x[k]
+        p = p + x @ np.linalg.solve(a.T @ a + lam * np.eye(a.shape[1]), a.T @ y)
+    return p.reshape(n, n), truth
+
+
+def _decode(soft, n, known):
+    """Мягкие решения → слова или None. Известные слова подставляются и должны уцелеть после коррекции."""
+    _, cells = layout(n)
+    bits = soft[cells[..., 0], cells[..., 1]]
+    words, doubt = ((bits > 0) << np.arange(7, -1, -1)).sum(1), np.abs(bits).min(1)
+    for q, w in known.items():
+        words[q], doubt[q] = w, np.inf
+    data, ecc, blocks = SIZES[n]
+    ne, out = ecc // blocks, np.zeros(data + ecc, int)
+    for b in range(blocks):
+        idx = np.arange(b, data + ecc, blocks)
+        order = np.argsort(doubt[idx])
+        for e in range(0, ne - 2 * MIN_MARGIN + 1, 4):
+            got = rs_correct([int(z) for z in words[idx]], [int(z) for z in order[:e]], ne)
+            if got:
+                break
+        else:
+            return None
+        out[idx] = got[0]
+    return out if all(out[q] == w for q, w in known.items()) else None
+
+
+def _sharpen(group, n, known, rng):
+    """Уточнить углы по самому коду: по текущим решениям о клетках рисуется ожидаемая картинка (клетка и её соседи),
+    и сетка каждого снимка подгоняется под неё. Линий по краям мало, а клеток — все. (группа, совпадение)."""
+    p, truth = _predict([_features(img, c, n, 1) for img, c in group], n, known)
+    t = np.pad(np.where(truth >= 0, np.where(truth == 1, 1., -1.), np.sign(p)), 1)
+    m = np.stack([t[1 + a:1 + a + n, 1 + b:1 + b + n].ravel() for a in (-1, 0, 1) for b in (-1, 0, 1)] + [np.ones(n * n)], -1)
+    uv, out, total = _centers(n), [], 0
+    for img, c in group:
+        v = _sample(img, c[None], uv)[0]
+        target = _unit(m @ np.linalg.solve(m.T @ m + np.eye(m.shape[1]), m.T @ v))
+        c, s = _align(img, c, n, target, rng, (.3, .2, .15, .1, .07, .05))
+        out.append((img, c))
+        total += s
+    return out, total / len(group)
+
+
+def _rounds(group, n, known, rng, end, check, rounds):
+    """Уточнение и попытка прочитать, по кругу. → (слова или None, группа, совпадение)."""
+    _, cells = layout(n)
+    fit_score = 0.
+    for _ in range(rounds):
+        if time.monotonic() > end:
+            break
+        group, fit_score = _sharpen(group, n, known, rng)
+        for radius, lam in ((1, 3), (2, 3), (1, 20)):
+            sets = [_features(img, c, n, radius) for img, c in group]
+            p, _ = _predict(sets, n, known, lam)
+            more = _tail(p[cells[..., 0], cells[..., 1]], n, known)
+            for soft, words in ((p, known), (_predict(sets, n, more, lam)[0], more)):
+                got = _decode(soft, n, words)
+                if got is not None and check(draw(got, n)):
+                    return got, group, fit_score
+    return None, group, fit_score
+
+
+def read_many(grays, gtin="", budget=90.0, check=lambda symbol: True, debug=None):
+    """Один или несколько снимков одного кода, можно с GTIN с этикетки → (чистое изображение символа или None, сколько
+    снимков совпало). Снимки другого кода отбрасываются: их клетки не совпадают."""
+    start, rng, known = time.monotonic(), np.random.default_rng(7), _start(gtin)
+    end = start + budget
+    shots, tries = [], []
+    for i, gray in enumerate(grays):
+        found = []                                        # [(совпадение линий, размер, снимок, углы)]
+        for img, picked in _picked(gray, start + budget * .6 * (i + 1) / len(grays), rng):
+            for s, n, c in picked[:3]:
+                if time.monotonic() > end:
+                    return None, 0
+                c, s = fit(img, c, n, rng, FINE, 150)
+                words = solve(img, c, n) if s >= .5 else None
+                if words is not None and check(draw(words, n)):
+                    return draw(words, n), 1
+            best = {}
+            for s, n, c in picked:
+                best.setdefault(n, []).append((s, n, img, c))
+            # лучший каждого размера на этом участке — кандидат на уточнение; размеры пробуются по совпадению линий
+            for z in best.values():
+                found += z
+            here = sorted((z[0] for z in best.values()), key=lambda z: -z[0])
+            if here:                                      # явный код на участке: не тратить время на остальные
+                s, n, _, c = here[0]
+                if s > .6 and (len(here) == 1 or s - here[1][0] > .04):
+                    c, _ = fit(img, c, n, rng, FINE, 150)
+                    words, _, f = _rounds([(img, c)], n, known, rng, end, check, 6)
+                    if debug is not None:
+                        debug.append((n, round(s, 3), round(f, 3)))
+                    if words is not None:
+                        return draw(words, n), 1
+        shots.append(found)
+    for n in SIZES if len(shots) > 1 else ():             # пары снимков, на которых клетки совпадают
+        uv, best = _centers(n), None
+        cells = [[(_unit(_sample(img, c[None], uv))[0], img, c) for _, m, img, c in f if m == n] for f in shots]
+        for a in range(len(cells)):
+            for b in range(a + 1, len(cells)):
+                for va, ia, ca in cells[a]:
+                    for vb, _, _ in cells[b]:
+                        s = float(va @ vb)
+                        if best is None or s > best[0]:
+                            best = (s, a, ia, ca)
+        if best and best[0] > SAME - .2:
+            _, a, img, c = best
+            c, _ = fit(img, c, n, rng, FINE, 150)
+            target, group, total = _unit(_sample(img, c[None], uv))[0], [(img, c)], 0
+            for b in range(len(cells)):
+                near = max(cells[b], key=lambda z: float(z[0] @ target), default=None) if b != a else None
+                if near:
+                    q, s = _align(near[1], near[2], n, target, rng)
+                    if s >= SAME:
+                        group.append((near[1], q))
+                        total += s
+            if len(group) > 1:
+                tries.append((1 + total, n, group))
+    pairs = sorted(tries, key=lambda z: -z[0])
+    for _, n, group in pairs:
+        words, _, f = _rounds(group, n, known, rng, end, check, 8)
         if debug is not None:
-            debug.append((quads, side, [(round(s, 2), n) for s, n, _ in picked[:5]]))
-        for s, n, c in picked[:3]:
-            if time.monotonic() > end:
-                return None
-            c, s = fit(img, c, n, rng, (.6, .4, .4, .3, .3, .2, .2, .15, .1, .1, .07, .05, .05), 150)
-            if debug is not None:
-                debug.append((n, round(s, 3)))
-            if s < .5:
-                continue
-            words = solve(img, c, n)
-            if words is not None:
-                return draw(words, n)
-    return None
+            debug.append((n, len(group), round(f, 3)))
+        if words is not None:
+            return draw(words, n), len(group)
+    # снимки по одному: по два круга на кандидата, затем больше кругов тем, у кого картинка сошлась лучше
+    rest, ranked = [], []
+    for found in shots:
+        seen = set()
+        for s, n, img, c in sorted(found, key=lambda z: -z[0]):
+            if (n, id(img)) not in seen:
+                seen.add((n, id(img)))
+                rest.append((s, n, img, c))
+    for s, n, img, c in sorted(rest, key=lambda z: -z[0]):
+        if time.monotonic() > start + budget * .85:
+            break
+        c, s = fit(img, c, n, rng, FINE, 150)
+        words, group, f = _rounds([(img, c)], n, known, rng, end, check, 2)
+        if words is not None:
+            return draw(words, n), 1
+        ranked.append((f, n, group))
+    for f, n, group in sorted(ranked, key=lambda z: -z[0])[:3]:
+        words, _, f = _rounds(group, n, known, rng, end, check, 8)
+        if debug is not None:
+            debug.append((n, round(f, 3)))
+        if words is not None:
+            return draw(words, n), 1
+    return None, max((len(g) for _, _, g in pairs), default=1 if rest else 0)
