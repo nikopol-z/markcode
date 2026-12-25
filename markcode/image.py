@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 
 from .batch import to_hri
-from .core import CodeError, gs1_check_ok
+from .core import CodeError, gs1_check_ok, parse
 
 WORK_PIXELS = 3_000_000   # снимок крупнее уменьшается перед повторными попытками: иначе они занимают секунды
 DEEP_BUDGET = 45.0        # секунд на разбор по сетке
@@ -76,9 +76,6 @@ def _plausible(code: str) -> bool:
         or (len(code) in (21, 25, 29) and ok(code[:14]))
 
 
-CODE = re.compile(r"01(\d{14})21[!-z]{6,20}(\x1d(91|92|93)[!-z]{4,88})+")     # полный код с криптохвостом
-
-
 def read_photo(data: bytes, deep: bool = False, budget: float = DEEP_BUDGET) -> Photo:
     """Фото с телефона. deep=False — секунды: zxing и повторы с обработкой. deep=True — если и это не помогло,
     разбор по сетке клеток (модуль grid, до budget секунд; нужен markcode[photo])."""
@@ -120,18 +117,22 @@ def read_photo(data: bytes, deep: bool = False, budget: float = DEEP_BUDGET) -> 
     if not deep:
         res.suspect = bool(grid.locate(gray))
         return res
-    symbol = grid.read(gray, budget, lambda s: _full(_scan(zxingcpp, s)))
+    symbol = grid.read(gray, budget, check=lambda s, strict: _full(_scan(zxingcpp, s), strict=strict))
     if symbol is not None:
         res.codes = [c for c in _scan(zxingcpp, symbol) if _plausible(c)][:1]
         res.restored = bool(res.codes)
     return res
 
 
-def _full(codes: list, gtin: str = "") -> bool:
-    """Прочитан один полный код с верным GTIN (и тем, что на этикетке, если он известен). Этой проверке подчиняется
-    каждая попытка уточнения сетки: случайный набор слов её не проходит."""
-    m = CODE.fullmatch(codes[0]) if len(codes) == 1 else None
-    return bool(m and gs1_check_ok(m[1]) and (not gtin or m[1] == gtin))
+def _full(codes: list, gtin: str = "", strict: bool = True) -> bool:
+    """Прочитан один код с верным GTIN (и тем, что на этикетке, если он известен). strict — ещё и полный, с криптохвостом
+    по правилам parse(): так проверяется каждая попытка уточнения сетки, случайный набор слов этого не проходит."""
+    if len(codes) != 1 or not _plausible(codes[0]):
+        return False
+    p = parse(codes[0])
+    if gtin and p["gtin"] != gtin:
+        return False
+    return not strict or bool(p["ok"] and p["crypto"] and codes[0].startswith("01") and "\x1d" in codes[0])
 
 
 def read_photos(photos: list, gtin: str = "", budget: float = 2 * DEEP_BUDGET) -> Photo:
@@ -153,7 +154,7 @@ def read_photos(photos: list, gtin: str = "", budget: float = 2 * DEEP_BUDGET) -
             grays.append(_shrink(Image.open(io.BytesIO(data)).convert("L")))
         except Exception as e:  # noqa: BLE001 — любой сбой открытия значит «не картинка»
             raise CodeError("Файл не удалось открыть как изображение") from e
-    symbol, _ = grid.read_many(grays, gtin, budget, lambda s: _full(_scan(zxingcpp, s), gtin))
+    symbol, _ = grid.read_many(grays, gtin, budget, check=lambda s, strict: _full(_scan(zxingcpp, s), gtin, strict))
     codes = _scan(zxingcpp, symbol) if symbol is not None else []
     return Photo(codes=codes[:1], restored=bool(codes))
 

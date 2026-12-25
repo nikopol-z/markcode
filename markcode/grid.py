@@ -407,16 +407,16 @@ def _picked(gray, end, rng):
         yield np.asarray(crop, float), picked
 
 
-def read(gray, budget=45.0, check=lambda symbol: True, debug=None):
+def read(gray, budget=45.0, debug=None, check=None):
     """Чистое изображение найденного символа (для zxing) или None. Сначала быстрое решение по каждому участку, затем
-    уточнение сетки по самому коду. check(изображение) → верить ли результату уточнения. budget — секунд на снимок;
+    уточнение сетки по самому коду. check(изображение, строго) → верить ли результату: строго — после уточнения сетки. budget — секунд на снимок;
     проверяется между шагами, шаг занимает до секунды."""
-    return read_many([gray], "", budget, check, debug)[0]
+    return read_many([gray], "", budget, debug, check)[0]
 
 
 # ---------- несколько снимков одного кода и подсказка GTIN ----------
 FINE = (.6, .4, .4, .3, .3, .2, .2, .15, .1, .1, .07, .05, .05)
-SAME = .6           # совпадение клеток двух снимков: один и тот же код даёт 0,8 и выше, разные — около 0,2
+SAME = .75           # совпадение клеток двух снимков: один и тот же код даёт 0,8 и выше, коды одного товара — до 0,65
 
 
 def _pad(position):
@@ -548,17 +548,19 @@ def _rounds(group, n, known, rng, end, check, rounds):
             break
         group, fit_score = _sharpen(group, n, known, rng)
         for radius, lam in ((1, 3), (2, 3), (1, 20)):
+            if time.monotonic() > end:
+                break
             sets = [_features(img, c, n, radius) for img, c in group]
             p, _ = _predict(sets, n, known, lam)
             more = _tail(p[cells[..., 0], cells[..., 1]], n, known)
             for soft, words in ((p, known), (_predict(sets, n, more, lam)[0], more)):
                 got = _decode(soft, n, words)
-                if got is not None and check(draw(got, n)):
+                if got is not None and (check is None or check(draw(got, n), True)):
                     return got, group, fit_score
     return None, group, fit_score
 
 
-def read_many(grays, gtin="", budget=90.0, check=lambda symbol: True, debug=None):
+def read_many(grays, gtin="", budget=90.0, debug=None, check=None):
     """Один или несколько снимков одного кода, можно с GTIN с этикетки → (чистое изображение символа или None, сколько
     снимков совпало). Снимки другого кода отбрасываются: их клетки не совпадают."""
     start, rng, known = time.monotonic(), np.random.default_rng(7), _start(gtin)
@@ -572,7 +574,7 @@ def read_many(grays, gtin="", budget=90.0, check=lambda symbol: True, debug=None
                     return None, 0
                 c, s = fit(img, c, n, rng, FINE, 150)
                 words = solve(img, c, n) if s >= .5 else None
-                if words is not None and check(draw(words, n)):
+                if words is not None and (check is None or check(draw(words, n), False)):
                     return draw(words, n), 1
             best = {}
             for s, n, c in picked:
@@ -592,6 +594,8 @@ def read_many(grays, gtin="", budget=90.0, check=lambda symbol: True, debug=None
                         return draw(words, n), 1
         shots.append(found)
     for n in SIZES if len(shots) > 1 else ():             # пары снимков, на которых клетки совпадают
+        if time.monotonic() > end:
+            break
         uv, best = _centers(n), None
         cells = [[(_unit(_sample(img, c[None], uv))[0], img, c) for _, m, img, c in f if m == n] for f in shots]
         for a in range(len(cells)):
@@ -601,13 +605,13 @@ def read_many(grays, gtin="", budget=90.0, check=lambda symbol: True, debug=None
                         s = float(va @ vb)
                         if best is None or s > best[0]:
                             best = (s, a, ia, ca)
-        if best and best[0] > SAME - .2:
+        if best and best[0] > SAME - .35:
             _, a, img, c = best
             c, _ = fit(img, c, n, rng, FINE, 150)
             target, group, total = _unit(_sample(img, c[None], uv))[0], [(img, c)], 0
             for b in range(len(cells)):
                 near = max(cells[b], key=lambda z: float(z[0] @ target), default=None) if b != a else None
-                if near:
+                if near and time.monotonic() < end:
                     q, s = _align(near[1], near[2], n, target, rng)
                     if s >= SAME:
                         group.append((near[1], q))

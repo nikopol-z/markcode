@@ -157,7 +157,7 @@ def test_strong_blur_restored_by_sharpening(monkeypatch):
     code, data = _shot(.6, 9)
     im = Image.open(io.BytesIO(data)).convert("L")
     monkeypatch.setattr(grid, "solve", lambda *a: None)
-    symbol = grid.read(im, 120, lambda s: _full(_scan(pytest.importorskip("zxingcpp"), s)))
+    symbol = grid.read(im, 120, check=lambda s, strict: _full(_scan(pytest.importorskip("zxingcpp"), s)))
     assert symbol is not None and _scan(pytest.importorskip("zxingcpp"), symbol) == [code]
 
 
@@ -181,6 +181,12 @@ def test_label_gtin_is_checked():
 def test_full_code_check():
     tail = "\x1d91ABCD\x1d92" + "A" * 44
     assert _full(["010460000000000821abcdefg" + tail]) and _full(["010460000000000821abcdefg" + tail], "04600000000008")
+    for other in ("\x1d93ABCD\x1d3103001250", "\x1d8005012345\x1d93ABCD"):      # вес, МРЦ
+        assert _full(["010460000000000821abcdefg" + other]), other
+    for wrong in ("\x1d91ABCD", "\x1d93ABCDE"):
+        assert not _full(["010460000000000821abcdefg" + wrong]), wrong
+    pack = "04600000000008abcdefgAB12wxyz"                                     # пачка сигарет — только без уточнения
+    assert _full([pack], strict=False) and not _full([pack])
     assert not _full(["010460000000000921abcdefg" + tail]) and not _full(["010460000000000821abcdefg"]) and not _full([])
 
 
@@ -194,3 +200,19 @@ def test_padding_matches_real_symbol():
     data = grid.SIZES[size][0]
     start = int(np.argmax(words[:data] == 129))
     assert start and [int(w) for w in words[start + 1:data]] == [grid._pad(q + 1) for q in range(start + 1, data)]
+
+
+def test_similar_codes_are_not_merged():
+    """Коды одного товара отличаются только серийным номером и хвостом: их клетки похожи, но складывать их нельзя."""
+    a, b = (np.where(np.asarray(bench.symbol(c).convert("L")) < 128, -1., 1.).ravel() for c in
+            ("010460000000000821abcdefg\x1d93ABCD", "010460000000000821abcdefh\x1d93WXYZ"))
+    assert float(grid._unit(a[None])[0] @ grid._unit(b[None])[0]) < grid.SAME
+
+
+def test_pair_search_respects_budget():
+    import time
+    _, data = _shot(.6, 9)
+    im = Image.open(io.BytesIO(data)).convert("L")
+    t = time.monotonic()
+    grid.read_many([im] * 6, "", 3, check=lambda s, strict: False)
+    assert time.monotonic() - t < 20
