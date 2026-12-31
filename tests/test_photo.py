@@ -168,7 +168,7 @@ def _bent_print(code):
     m = (side + 8) * px
     y, x = (np.mgrid[:m, :m] + .5) / px - 4                       # точка снимка в клетках символа
     u, v = np.clip(x / side, 0, 1), np.clip(y / side, 0, 1)
-    y, x = y + 4 * 1.3 * u * (1 - u) * (1 - v), x + 4 * 1.2 * v * (1 - v) * u
+    y, x = y + 4 * 1.5 * u * (1 - u) * (1 - v), x + 4 * 1.4 * v * (1 - v) * u
     inside = (x > 0) & (y > 0) & (x < side) & (y < side)
     i, j = (np.clip(z * 24, 0, side * 24 - 1).astype(int) for z in (y, x))
     label = Image.fromarray(np.where(inside, 45 + a[i, j] * .7, 224).astype(np.uint8))
