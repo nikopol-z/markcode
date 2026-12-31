@@ -24,11 +24,11 @@ markcode разбирает именно такие строки:
 ## Установка
 
 ```bash
-pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.3.1"
+pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.4.0"
 # с чтением кодов с фото/PDF и печатью DataMatrix:
-pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.3.1"
+pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.4.0"
 # то же и восстановление кодов с плохих фото (numpy):
-pip install "markcode[photo] @ git+https://github.com/nikopol-z/markcode@v0.3.1"
+pip install "markcode[photo] @ git+https://github.com/nikopol-z/markcode@v0.4.0"
 ```
 
 Python 3.10+.
@@ -63,6 +63,21 @@ from markcode.image import decode_file, datamatrix_png
 decode_file(open("label.pdf", "rb").read(), "label.pdf")   # полные коды с GS
 datamatrix_png(full_code)                                   # PNG с GS1 DataMatrix (проверяется обратным чтением)
 ```
+
+### Ошибки печати этикетки
+
+```python
+from markcode import DEFECTS, check_label
+r = read_photo(data)
+res = check_label(r.codes[0], r.gs1.get(r.codes[0]))   # содержимое DataMatrix и был ли в нём ведущий FNC1
+res["defects"]        # ['no_fnc1', 'brackets']; тексты — в DEFECTS
+res["variants"]       # [{'cis', 'defects', 'fixed'}]: несколько, если без GS граница серийного номера неоднозначна
+if len(res["variants"]) == 1 and res["variants"][0]["fixed"]:     # вариантов несколько — верный тот, чей cis есть в ЧЗ
+    datamatrix_png(res["variants"][0]["fixed"])        # верный GS1 DataMatrix; fixed пуст, если криптохвоста нет или он неполный
+```
+
+Только для кода, прочитанного с изображения. Скан и вставленный текст так проверять нельзя: GS и FNC1 теряют сканер и
+мессенджеры, а этикетка исправна. Примеры для других языков — `cases/labels.json`.
 
 ### Плохие фото
 

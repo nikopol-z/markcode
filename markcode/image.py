@@ -61,11 +61,13 @@ def _retry(zxingcpp, gray, scan):
 class Photo:
     """Итог read_photo. codes — полные коды DataMatrix (с GS); sscc — «00» + 18 цифр с линейного GS1-128;
     restored — код восстановлен по сетке клеток с исправлением ошибок: показать пользователю, чтобы сверил;
-    suspect — ничего не прочитано, но участок, похожий на DataMatrix, есть: имеет смысл deep=True."""
+    suspect — ничего не прочитано, но участок, похожий на DataMatrix, есть: имеет смысл deep=True;
+    gs1 — код → был ли в символе ведущий FNC1 (для check_label; таких символов несколько — у всех ли). У восстановленного кода его нет: там начало угадано."""
     codes: list = field(default_factory=list)
     sscc: list = field(default_factory=list)
     restored: bool = False
     suspect: bool = False
+    gs1: dict = field(default_factory=dict)
 
 
 def _plausible(code: str) -> bool:
@@ -88,23 +90,26 @@ def read_photo(data: bytes, deep: bool = False, budget: float = DEEP_BUDGET) -> 
     gray = img.convert("L")
     formats = [zxingcpp.BarcodeFormat.DataMatrix, zxingcpp.BarcodeFormat.Code128]
 
+    res = Photo()
+
     def scan(im, binarizer=zxingcpp.Binarizer.LocalAverage):
         out = []
         for r in zxingcpp.read_barcodes(im, formats=formats, binarizer=binarizer):
             if r.format == zxingcpp.BarcodeFormat.DataMatrix:
                 if r.bytes:
-                    out.append(("codes", r.bytes.decode("latin-1")))
+                    code = r.bytes.decode("latin-1")
+                    out.append(("codes", code))
+                    res.gs1[code] = res.gs1.get(code, True) and r.content_type == zxingcpp.ContentType.GS1
             else:
                 m = re.fullmatch(r"(?:\(00\)|00)([0-9]{18})", r.text)      # ровно SSCC: лишние знаки — другой код
                 if m and gs1_check_ok(m[1]):
                     out.append(("sscc", "00" + m[1]))
         return out
 
-    res = Photo()
     for kind, code in dict.fromkeys(scan(gray) or _retry(zxingcpp, gray, scan)):
         getattr(res, kind).append(code)
     if res.sscc and not res.codes:                        # нашёлся только штрихкод упаковки: DataMatrix ищем отдельно
-        res.codes = _retry(zxingcpp, gray, lambda im, b: _scan(zxingcpp, im, b))
+        res.codes = list(dict.fromkeys(_retry(zxingcpp, gray, lambda im, b: [c for k, c in scan(im, b) if k == "codes"])))
     if res.codes or res.sscc:
         return res
     try:
@@ -189,16 +194,19 @@ def decode_file(data: bytes, filename: str = "") -> list[str]:
 
 def datamatrix_png(code: str, scale: int = 8) -> bytes:
     """PNG с GS1 DataMatrix полного кода (FNC1 в начале и GS-разделители, как в боевой маркировке, квадратный символ).
-    Результат проверяется обратным чтением: байты должны совпасть с исходным кодом."""
+    Результат проверяется обратным чтением: все поля должны совпасть с исходным кодом."""
     zxingcpp, Image = _libs()
+    to_hri(code)                                           # тот ли это код и ясна ли граница серийного номера
+    parts = parse(code)["elements"]
+    hri = "".join(f"[{a}]{v}" for a, v in parts)   # порядок полей — как в коде; «(» бывает в номере
     try:
-        bc = zxingcpp.create_barcode(to_hri(code), zxingcpp.BarcodeFormat.DataMatrix, gs1=True, force_square=True)
+        bc = zxingcpp.create_barcode(hri, zxingcpp.BarcodeFormat.DataMatrix, gs1=True, force_square=True)
     except ValueError as e:
         raise CodeError(f"Не удалось построить DataMatrix: {e}") from e
     img = bc.to_image(scale=scale)
     h, w = img.shape
     pil = Image.frombytes("L", (w, h), bytes(img))
-    if _scan(zxingcpp, pil) != [code]:
+    if [parse(x)["elements"] for x in _scan(zxingcpp, pil)] != [parts]:      # после даты кодировщик GS не ставит: он там не нужен
         raise CodeError("DataMatrix построен, но при обратном чтении код не совпал (возможно, спецсимволы в серийном номере)")
     buf = io.BytesIO()
     pil.save(buf, "PNG")

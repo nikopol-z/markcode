@@ -1,0 +1,513 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "id": "good",
+   "description": "Этикетка напечатана верно",
+   "input": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": true,
+   "expect": {
+    "defects": [],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [],
+      "fixed": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "no_fnc1",
+   "description": "Обычный DataMatrix вместо GS1",
+   "input": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": false,
+   "expect": {
+    "defects": [
+     "no_fnc1"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [
+       "no_fnc1"
+      ],
+      "fixed": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "fnc1_unknown",
+   "description": "Код восстановлен с плохого фото: про FNC1 судить нельзя",
+   "input": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": null,
+   "expect": {
+    "defects": [],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [],
+      "fixed": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "gs_char_instead_of_fnc1",
+   "description": "В начале символ GS, а не FNC1",
+   "input": "\u001d0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": false,
+   "expect": {
+    "defects": [
+     "no_fnc1"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [
+       "no_fnc1"
+      ],
+      "fixed": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "no_gs_91_92",
+   "description": "Нет ни одного GS, граница находится по хвосту",
+   "input": "0104600000000008215abcdefghijkl91EE1292Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": true,
+   "expect": {
+    "defects": [
+     "no_gs"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "no_first_gs",
+   "description": "Нет GS после серийного номера",
+   "input": "0104600000000008215abcdefghijkl91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": true,
+   "expect": {
+    "defects": [
+     "no_gs"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "no_second_gs",
+   "description": "Нет GS между 91 и 92",
+   "input": "0104600000000008215abcdefghijkl\u001d91EE1292Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": true,
+   "expect": {
+    "defects": [
+     "no_gs"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "no_gs_93",
+   "description": "Нет GS перед 93: граница неоднозначна, верный вариант — в ЧЗ",
+   "input": "010460000000000821abcdefg93ABCD",
+   "gs1": true,
+   "expect": {
+    "defects": [],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "010460000000000821abcdefg\u001d93ABCD"
+     },
+     {
+      "cis": "010460000000000821abcdefg93ABCD",
+      "defects": [
+       "no_crypto"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "no_gs_93_len",
+   "description": "То же, длина серийного номера известна",
+   "input": "010460000000000821abcdefg93ABCD",
+   "gs1": true,
+   "serial_len": 7,
+   "expect": {
+    "defects": [
+     "no_gs"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "010460000000000821abcdefg\u001d93ABCD"
+     }
+    ]
+   }
+  },
+  {
+   "id": "brackets",
+   "description": "1С напечатала код вместе со скобками",
+   "input": "(01)04600000000008(21)5abc(ef/hijkl(91)EE12(92)Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": false,
+   "expect": {
+    "defects": [
+     "no_fnc1",
+     "brackets"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000008215abc(ef/hijkl",
+      "defects": [
+       "no_fnc1",
+       "brackets"
+      ],
+      "fixed": "0104600000000008215abc(ef/hijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "brackets_no_crypto",
+   "description": "Скобки и нет криптохвоста: исправить не из чего",
+   "input": "(01)04600000000008(21)5abcdefghijkl",
+   "gs1": false,
+   "expect": {
+    "defects": [
+     "no_fnc1",
+     "brackets",
+     "no_crypto"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [
+       "no_fnc1",
+       "brackets",
+       "no_crypto"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "gs_text",
+   "description": "GS напечатан текстом, в коде префикс сканера",
+   "input": "]d20104600000000008215abcdefghijkl<GS>91EE12<GS>92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": false,
+   "expect": {
+    "defects": [
+     "no_fnc1",
+     "gs_text",
+     "prefix"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [
+       "no_fnc1",
+       "prefix",
+       "gs_text"
+      ],
+      "fixed": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "only_ki",
+   "description": "Напечатан только КИ",
+   "input": "0104600000000008215abcdefghijkl",
+   "gs1": true,
+   "expect": {
+    "defects": [
+     "no_crypto"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [
+       "no_crypto"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "short_tail",
+   "description": "Подпись 92 обрезана: исправить не из чего",
+   "input": "0104600000000008215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": false,
+   "expect": {
+    "defects": [
+     "no_fnc1",
+     "bad_tail"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000008215abcdefghijkl",
+      "defects": [
+       "no_fnc1",
+       "bad_tail"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "bad_gtin",
+   "description": "Контрольная цифра GTIN неверна",
+   "input": "0104600000000009215abcdefghijkl\u001d91EE12\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": false,
+   "expect": {
+    "defects": [
+     "no_fnc1"
+    ],
+    "variants": [
+     {
+      "cis": "0104600000000009215abcdefghijkl",
+      "defects": [
+       "no_fnc1"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "block",
+   "description": "Блок сигарет с ценой",
+   "input": "010460000000000821abcdefg\u001d8005012345\u001d93ABCD",
+   "gs1": true,
+   "expect": {
+    "defects": [],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [],
+      "fixed": "010460000000000821abcdefg\u001d8005012345\u001d93ABCD"
+     }
+    ]
+   }
+  },
+  {
+   "id": "pack",
+   "description": "Пачка сигарет: FNC1 и GS там не бывает",
+   "input": "04600000000008abcdefgAB12wxyz",
+   "gs1": false,
+   "expect": {
+    "defects": [],
+    "variants": []
+   }
+  },
+  {
+   "id": "sscc",
+   "description": "Код упаковки не проверяем",
+   "input": "00146806456217410674",
+   "gs1": false,
+   "expect": {
+    "defects": [],
+    "variants": []
+   }
+  },
+  {
+   "id": "foreign",
+   "description": "Посторонний DataMatrix",
+   "input": "https://example.org/1",
+   "gs1": false,
+   "expect": {
+    "defects": [],
+    "variants": []
+   }
+  },
+  {
+   "id": "weight_no_first_gs",
+   "description": "Весовой товар, нет GS после серийного номера",
+   "input": "010460000000000821abcdefg93ABCD\u001d3103001250",
+   "gs1": true,
+   "expect": {
+    "defects": [],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "010460000000000821abcdefg\u001d93ABCD\u001d3103001250"
+     },
+     {
+      "cis": "010460000000000821abcdefg93ABCD",
+      "defects": [
+       "no_crypto"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "short_weight",
+   "description": "Вес не из шести цифр: перепечатывать такой код нельзя",
+   "input": "010460000000000821abcdefg\u001d93ABCD\u001d310312",
+   "gs1": true,
+   "expect": {
+    "defects": [
+     "bad_tail"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "bad_tail"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "tail_order",
+   "description": "92 перед 91",
+   "input": "010460000000000821abcdefg\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/\u001d91ABCD",
+   "gs1": true,
+   "expect": {
+    "defects": [
+     "bad_tail"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "bad_tail"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "91_or_serial",
+   "description": "91ABCD — ключ без GS или конец серийного номера",
+   "input": "010460000000000821abcdefg91ABCD\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": true,
+   "expect": {
+    "defects": [],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "010460000000000821abcdefg\u001d91ABCD\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     },
+     {
+      "cis": "010460000000000821abcdefg91ABCD",
+      "defects": [
+       "bad_tail"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "91_or_serial_7",
+   "description": "То же, серийный номер — 7 знаков",
+   "input": "010460000000000821abcdefg91ABCD\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": true,
+   "serial_len": 7,
+   "expect": {
+    "defects": [
+     "no_gs"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "010460000000000821abcdefg\u001d91ABCD\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "91_or_serial_13",
+   "description": "То же, серийный номер — 13 знаков: ключа нет",
+   "input": "010460000000000821abcdefg91ABCD\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": true,
+   "serial_len": 13,
+   "expect": {
+    "defects": [
+     "bad_tail"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg91ABCD",
+      "defects": [
+       "bad_tail"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "date_before_crypto",
+   "description": "Срок годности перед криптохвостом: порядок полей сохраняется",
+   "input": "010460000000000821abcdefg\u001d17271231\u001d93ABCD",
+   "gs1": false,
+   "expect": {
+    "defects": [
+     "no_fnc1"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "no_fnc1"
+      ],
+      "fixed": "010460000000000821abcdefg\u001d17271231\u001d93ABCD"
+     }
+    ]
+   }
+  }
+ ]
+}
