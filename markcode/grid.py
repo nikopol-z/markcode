@@ -230,13 +230,15 @@ def _bent(img, quads, bends, uv):
     return _pick(img, _homography(quads) @ np.concatenate([p, np.ones((len(p), 1, p.shape[2]))], 1))
 
 
-def unbend(img, quad, n, rng, scale=8, margin=3):
+def unbend(img, quad, n, rng, end=float("inf"), scale=8, margin=3):
     """Подобрать изгиб по опорным линиям и распрямить символ: (ровный снимок, углы на нём, совпадение линий)."""
     uv, target = _ref_points(n)
     best, bend = np.asarray(quad, float), np.zeros((2, 7))
     cell = np.linalg.norm(best[1] - best[2]) / n / 1.414
     score = float((_unit(_bent(img, best[None], bend[None], uv)) @ target)[0])
     for sd in (.6, .5, .4, .4, .3, .3, .2, .2, .15, .15, .1, .1, .07, .05):
+        if time.monotonic() > end:
+            break
         quads = best + rng.normal(0, .6 * sd * cell, (200, 4, 2)) * (rng.random((200, 4, 1)) < .4)
         bends = bend + rng.normal(0, sd / n, (200, 2, 7)) * (rng.random((200, 2, 7)) < .35)
         s = _unit(_bent(img, quads, bends, uv)) @ target
@@ -618,7 +620,7 @@ def read_many(grays, gtin="", budget=90.0, debug=None, check=None):
                 if words is not None and (check is None or check(draw(words, n), False)):
                     return draw(words, n), 1
                 if n >= BENDABLE and s >= .7:             # линии сошлись, а код нет: возможно, строки изогнуты
-                    flat, q, bent = unbend(img, c, n, rng)
+                    flat, q, bent = unbend(img, c, n, rng, end)
                     words = solve(flat, q, n) if bent > s + .02 else None
                     if words is not None and (check is None or check(draw(words, n), True)):
                         return draw(words, n), 1
@@ -634,15 +636,17 @@ def read_many(grays, gtin="", budget=90.0, debug=None, check=None):
                 if s > .6 and (len(here) == 1 or s - here[1][0] > .04):
                     clear.append((s, n, img, c))
         # уточнение — после быстрой попытки на всех участках: код часто не первый из них (наклейка, рамка, текст рядом)
+        latest = start + budget * .85 * (i + 1) / len(grays)
+        turn = end if len(grays) == 1 else latest         # несколько снимков: оставить время остальным и их сложению
         for s, n, img, c in sorted(clear, key=lambda z: -z[0]):
-            if time.monotonic() > start + budget * .85 * (i + 1) / len(grays):
+            if time.monotonic() > latest:
                 break
             c, s = fit(img, c, n, rng, FINE, 150)
             if n >= BENDABLE:
-                flat, q, bent = unbend(img, c, n, rng)
+                flat, q, bent = unbend(img, c, n, rng, turn)
                 if bent > s + .04:
                     img, c = flat, q
-            words, _, f = _rounds([(img, c)], n, known, rng, end, check, 6)
+            words, _, f = _rounds([(img, c)], n, known, rng, turn, check, 6)
             if debug is not None:
                 debug.append((n, round(s, 3), round(f, 3)))
             if words is not None:

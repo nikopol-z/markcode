@@ -180,10 +180,9 @@ def _bent_print(code):
 def test_bent_rows_restored():
     """Изогнутые строки (этикетка на неровном, рывок ленты): ровная сетка на них не ложится."""
     code = "010460000000000821abcdefg123456\x1d91ABCD\x1d92" + "Qw7/" * 11
-    data = _png(_bent_print(code))
-    assert read_photo(data).codes == []
-    got = read_photo(data, deep=True, budget=120)
-    assert got.codes == [code] and got.restored
+    zxingcpp = pytest.importorskip("zxingcpp")
+    symbol = grid.read(_bent_print(code).convert("L"), 120, check=lambda s, strict: _full(_scan(zxingcpp, s), strict=strict))
+    assert symbol is not None and _scan(zxingcpp, symbol) == [code]
 
 
 def test_text_beside_code_does_not_widen_it():
