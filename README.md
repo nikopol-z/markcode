@@ -72,7 +72,8 @@ r = read_photo(data)
 res = check_label(r.codes[0], r.gs1.get(r.codes[0]))   # содержимое DataMatrix и был ли в нём ведущий FNC1
 res["defects"]        # ['no_fnc1', 'brackets']; тексты — в DEFECTS
 res["variants"]       # [{'cis', 'defects', 'fixed'}]: несколько, если без GS граница серийного номера неоднозначна
-datamatrix_png(res["variants"][0]["fixed"])            # верный GS1 DataMatrix; fixed пуст, если нет криптохвоста
+if len(res["variants"]) == 1 and res["variants"][0]["fixed"]:     # вариантов несколько — верный тот, чей cis есть в ЧЗ
+    datamatrix_png(res["variants"][0]["fixed"])        # верный GS1 DataMatrix; fixed пуст, если криптохвоста нет или он неполный
 ```
 
 Только для кода, прочитанного с изображения. Скан и вставленный текст так проверять нельзя: GS и FNC1 теряют сканер и

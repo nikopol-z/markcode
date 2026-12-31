@@ -276,13 +276,15 @@
    "gs1": false,
    "expect": {
     "defects": [
-     "no_fnc1"
+     "no_fnc1",
+     "bad_tail"
     ],
     "variants": [
      {
       "cis": "0104600000000008215abcdefghijkl",
       "defects": [
-       "no_fnc1"
+       "no_fnc1",
+       "bad_tail"
       ],
       "fixed": ""
      }
@@ -353,6 +355,158 @@
    "expect": {
     "defects": [],
     "variants": []
+   }
+  },
+  {
+   "id": "weight_no_first_gs",
+   "description": "Весовой товар, нет GS после серийного номера",
+   "input": "010460000000000821abcdefg93ABCD\u001d3103001250",
+   "gs1": true,
+   "expect": {
+    "defects": [],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "010460000000000821abcdefg\u001d93ABCD\u001d3103001250"
+     },
+     {
+      "cis": "010460000000000821abcdefg93ABCD",
+      "defects": [
+       "no_crypto"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "short_weight",
+   "description": "Вес не из шести цифр: перепечатывать такой код нельзя",
+   "input": "010460000000000821abcdefg\u001d93ABCD\u001d310312",
+   "gs1": true,
+   "expect": {
+    "defects": [
+     "bad_tail"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "bad_tail"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "tail_order",
+   "description": "92 перед 91",
+   "input": "010460000000000821abcdefg\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/\u001d91ABCD",
+   "gs1": true,
+   "expect": {
+    "defects": [
+     "bad_tail"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "bad_tail"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "91_or_serial",
+   "description": "91ABCD — ключ без GS или конец серийного номера",
+   "input": "010460000000000821abcdefg91ABCD\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": true,
+   "expect": {
+    "defects": [],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "010460000000000821abcdefg\u001d91ABCD\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     },
+     {
+      "cis": "010460000000000821abcdefg91ABCD",
+      "defects": [
+       "bad_tail"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "91_or_serial_7",
+   "description": "То же, серийный номер — 7 знаков",
+   "input": "010460000000000821abcdefg91ABCD\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": true,
+   "serial_len": 7,
+   "expect": {
+    "defects": [
+     "no_gs"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "no_gs"
+      ],
+      "fixed": "010460000000000821abcdefg\u001d91ABCD\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/"
+     }
+    ]
+   }
+  },
+  {
+   "id": "91_or_serial_13",
+   "description": "То же, серийный номер — 13 знаков: ключа нет",
+   "input": "010460000000000821abcdefg91ABCD\u001d92Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/Qw7/",
+   "gs1": true,
+   "serial_len": 13,
+   "expect": {
+    "defects": [
+     "bad_tail"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg91ABCD",
+      "defects": [
+       "bad_tail"
+      ],
+      "fixed": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "date_before_crypto",
+   "description": "Срок годности перед криптохвостом: порядок полей сохраняется",
+   "input": "010460000000000821abcdefg\u001d17271231\u001d93ABCD",
+   "gs1": false,
+   "expect": {
+    "defects": [
+     "no_fnc1"
+    ],
+    "variants": [
+     {
+      "cis": "010460000000000821abcdefg",
+      "defects": [
+       "no_fnc1"
+      ],
+      "fixed": "010460000000000821abcdefg\u001d17271231\u001d93ABCD"
+     }
+    ]
    }
   }
  ]

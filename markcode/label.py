@@ -5,7 +5,8 @@
 Чтения картинок здесь нет — оно в image.py, поэтому те же правила можно повторить на другом языке (cases/labels.json)."""
 import re
 
-from .core import GS, MAX_SERIAL, _from_brackets, _GS_TEXT, _elements, _restore_lost_gs, _split_nogs, gs1_check_ok, parse
+from .core import (GS, MAX_SERIAL, SERIAL_LENGTHS, _elements, _from_brackets, _GS_TEXT, _restore_lost_gs, _split_nogs,
+                   gs1_check_ok, parse)
 
 DEFECTS = {
     "no_fnc1": "нет FNC1 в начале: напечатан обычный DataMatrix, а не GS1 DataMatrix",
@@ -14,6 +15,7 @@ DEFECTS = {
     "gs_text": "разделитель GS напечатан текстом, а не служебным символом",
     "prefix": "в код попал префикс сканера ]d2",
     "no_crypto": "нет криптохвоста: напечатан только код идентификации, для продажи он не подходит",
+    "bad_tail": "криптохвост неполный или с ошибкой: код нужно печатать заново из исходных данных",
 }
 
 
@@ -46,16 +48,16 @@ def check_label(text: str, gs1: bool | None, serial_len: int | None = None) -> d
         found = _split(s[18:], serial_len) if s[16:18] == "21" else []
     variants = []
     for serial, tail, lost in found:
-        keys = dict(tail)
-        signed = len(keys) == len(tail) and "?" not in keys and (
-            len(keys.get("91", "")) == 4 and len(keys.get("92", "")) in (44, 88) or
-            len(keys.get("93", "")) == 4 and "91" not in keys and "92" not in keys)
+        names = [a for a, _ in tail]
+        full = f"01{gtin}21{serial}" + "".join(GS + a + v for a, v in tail)
+        signed = [a for a in names if a in ("91", "92", "93")] in (["91", "92"], ["93"])
+        whole = signed and not [x for x in parse(full)["problems"] if "GTIN" not in x]      # длины и состав всех полей
         own = ["no_gs"] if lost else []
-        if not {"91", "92", "93"} & keys.keys():
+        if not {"91", "92", "93"} & set(names):
             own.append("no_crypto")
-        good = signed and serial and gs1_check_ok(gtin) and len(gtin) == 14
-        variants.append({"cis": f"01{gtin}21{serial}", "defects": common + own,
-                         "fixed": f"01{gtin}21{serial}" + "".join(GS + a + v for a, v in tail) if good else ""})
+        elif not whole:
+            own.append("bad_tail")
+        variants.append({"cis": f"01{gtin}21{serial}", "defects": common + own, "fixed": full if whole and gs1_check_ok(gtin) else ""})
     shared = [d for d in DEFECTS if variants and all(d in v["defects"] for v in variants)]
     return {"kind": kind, "defects": shared, "variants": variants}
 
@@ -70,7 +72,10 @@ def _split(rest: str, serial_len: int | None) -> list[tuple[str, list, bool]]:
         return [(serial, tail, bool(fixes))]
     if "92" in keys:                                       # потерян только GS после серийного номера: …91ABCD<GS>92…
         m = re.fullmatch(r"(.+)91(.{4})", serial, re.S)
-        return [(m[1], [("91", m[2]), *tail], True)] if m else [(serial, tail, False)]
+        cut, kept = [(m[1], [("91", m[2]), *tail], True)] if m else [], [(serial, tail, False)]
+        if serial_len:                                     # длина известна: «91» могло быть и концом серийного номера
+            return next((x for x in (cut, kept) if x and len(x[0][0]) == serial_len), kept)
+        return cut + (kept if not cut or len(serial) in SERIAL_LENGTHS else [])
     found = _split_nogs(serial, serial_len)
     found = [x for x in found if len(x[0]) <= MAX_SERIAL] or found       # длиннее не бывает: это серийный номер с хвостом
     return [(n, list(t.items()) + tail, bool(t)) for n, t in found]

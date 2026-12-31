@@ -25,6 +25,27 @@ def test_fixed_code_is_clean():
         assert check_label(code, True) == {"kind": "ki", "defects": [], "variants": [{"cis": code.split("\x1d")[0], "defects": [], "fixed": code}]}
 
 
+def test_every_fixed_code_can_be_printed():
+    pytest.importorskip("zxingcpp")
+    from markcode.image import datamatrix_png
+    for c in CASES:
+        for v in c["expect"]["variants"]:
+            assert not v["fixed"] or datamatrix_png(v["fixed"])
+
+
+def test_two_symbols_with_same_content():
+    """Рядом верная этикетка и такая же без FNC1: дефект второй не скрывается."""
+    Image = pytest.importorskip("PIL.Image")
+    from markcode.image import read_photo
+    a, b = (Image.open(io.BytesIO(_png(*x))) for x in (("(01)04600000000008(21)abcdefg(93)ABCD", True), ("010460000000000821abcdefg\x1d93ABCD", False)))
+    page = Image.new("L", (a.width + b.width, max(a.height, b.height)), 255)
+    page.paste(a, (0, 0)), page.paste(b, (a.width, 0))
+    buf = io.BytesIO()
+    page.save(buf, "PNG")
+    got = read_photo(buf.getvalue())
+    assert len(got.codes) == 1 and got.gs1 == {got.codes[0]: False}
+
+
 def _png(content, gs1):
     zxingcpp, Image = pytest.importorskip("zxingcpp"), pytest.importorskip("PIL.Image")
     im = zxingcpp.create_barcode(content, zxingcpp.BarcodeFormat.DataMatrix, gs1=gs1).to_image(scale=6)

@@ -37,7 +37,7 @@ are compared. All codes are fictitious.
 Содержимое DataMatrix, прочитанное с изображения, → что напечатано неверно и каким код должен быть (`check_label`).
 
 - `gs1` — был ли в символе ведущий FNC1; `null` — неизвестно.
-- `defects` — ошибки, общие для всех вариантов: `no_fnc1`, `brackets`, `no_gs`, `gs_text`, `prefix`, `no_crypto`.
+- `defects` — ошибки, общие для всех вариантов: `no_fnc1`, `brackets`, `no_gs`, `gs_text`, `prefix`, `no_crypto`, `bad_tail`.
 - `variants` — варианты кода, вероятные первыми: `cis` (по нему верный вариант ищут в ЧЗ), свои `defects` и `fixed` —
   полный код с GS для печати; пусто, если собрать его не из чего.
 
