@@ -1,7 +1,8 @@
 """DataMatrix ECC 200 по сетке клеток: для снимков, на которых zxing не находит код (размытие, порванный угол, грязь).
 
 1. locate — где на снимке код: участок, где перепады яркости густые по обеим осям (у текста и штрихкода — нет).
-2. fit — углы сетки: подбираются так, чтобы опорные линии символа (сплошная «L» и пунктир) совпали со снимком.
+2. fit — углы сетки: подбираются так, чтобы опорные линии символа (сплошная «L» и пунктир) совпали со снимком;
+   unbend — то же для изогнутых строк.
 3. sample — клетка тёмная или светлая: линейная модель по клетке и соседям, подогнанная на опорных линиях этого же кода.
 4. correct — Рид–Соломон (GF(256), полином 301) со стираниями для самых неуверенных клеток. Принимается только
    решение с запасом: случайный набор клеток его не даёт.
@@ -167,8 +168,11 @@ def _homography(quads):
 
 def _sample(img, quads, uv):
     """Яркость (билинейно) в точках uv [2, m] единичного квадрата для каждого набора углов → [k, m]."""
-    h = _homography(quads)
-    q = h @ np.vstack([uv, np.ones(uv.shape[1])])
+    return _pick(img, _homography(quads) @ np.vstack([uv, np.ones(uv.shape[1])]))
+
+
+def _pick(img, q):
+    """Яркость (билинейно) в однородных точках q [k, 3, m] → [k, m]."""
     x = np.clip(q[:, 0] / q[:, 2] - .5, 0, img.shape[1] - 1.001)
     y = np.clip(q[:, 1] / q[:, 2] - .5, 0, img.shape[0] - 1.001)
     x0, y0 = x.astype(np.int32), y.astype(np.int32)
@@ -207,6 +211,43 @@ def fit(img, quad, n, rng, steps, count=120):
         if s[k] > score:
             best, score = cand[k], s[k]
     return best, float(score)
+
+
+# ---------- изгиб: этикетка легла на неровное или принтер протянул ленту рывком, строки кода не прямые ----------
+BENDABLE = 32        # у меньших символов нет опорных линий внутри: по одним краям изгиб не определить
+
+
+def _bend_basis(uv):
+    """Плавные сдвиги точек единичного квадрата, нулевые в его углах: углы подбирает fit → [7, m]."""
+    u, v = uv
+    a, b = 4 * u * (1 - u), 4 * v * (1 - v)
+    return np.stack([a, b, a * (2 * v - 1), b * (2 * u - 1), a * (2 * u - 1), b * (2 * v - 1), a * b])
+
+
+def _bent(img, quads, bends, uv):
+    """То же, что _sample, но сетка каждого набора углов ещё и изогнута; bends — [k, 2, 7], в долях стороны."""
+    p = uv + bends @ _bend_basis(np.clip(uv, 0, 1))
+    return _pick(img, _homography(quads) @ np.concatenate([p, np.ones((len(p), 1, p.shape[2]))], 1))
+
+
+def unbend(img, quad, n, rng, scale=8, margin=3):
+    """Подобрать изгиб по опорным линиям и распрямить символ: (ровный снимок, углы на нём, совпадение линий)."""
+    uv, target = _ref_points(n)
+    best, bend = np.asarray(quad, float), np.zeros((2, 7))
+    cell = np.linalg.norm(best[1] - best[2]) / n / 1.414
+    score = float((_unit(_bent(img, best[None], bend[None], uv)) @ target)[0])
+    for sd in (.6, .5, .4, .4, .3, .3, .2, .2, .15, .15, .1, .1, .07, .05):
+        quads = best + rng.normal(0, .6 * sd * cell, (200, 4, 2)) * (rng.random((200, 4, 1)) < .4)
+        bends = bend + rng.normal(0, sd / n, (200, 2, 7)) * (rng.random((200, 2, 7)) < .35)
+        s = _unit(_bent(img, quads, bends, uv)) @ target
+        k = int(s.argmax())
+        if s[k] > score:
+            best, bend, score = quads[k], bends[k], float(s[k])
+    e = ((np.arange((n + 2 * margin) * scale) + .5) / scale - margin) / n
+    j, i = np.meshgrid(e, e)
+    flat = _bent(img, best[None], bend[None], np.stack([j.ravel(), i.ravel()]))[0].reshape(j.shape)
+    lo, hi = margin * scale, (margin + n) * scale
+    return flat, np.array([(lo, lo), (hi, lo), (lo, hi), (hi, hi)], float), score
 
 
 # ---------- поиск кода на снимке ----------
@@ -308,7 +349,7 @@ def locate(gray, limit=5):
                 side = min(crop.shape)
                 s2 = max(1, round(side / 110))
                 dark = Image.fromarray(((crop < (lo + hi) / 2) * 255).astype(np.uint8)).reduce(s2)
-                for size in (5, 9):
+                for size in (3, 5, 9):
                     closed = np.asarray(dark.filter(ImageFilter.MaxFilter(size)).filter(ImageFilter.MinFilter(size))) > 127
                     blob, rim = _blob(closed)
                     if len(blob) < 150:
@@ -567,7 +608,7 @@ def read_many(grays, gtin="", budget=90.0, debug=None, check=None):
     end = start + budget
     shots, tries = [], []
     for i, gray in enumerate(grays):
-        found = []                                        # [(совпадение линий, размер, снимок, углы)]
+        found, clear = [], []                             # [(совпадение линий, размер, снимок, углы)]; явные коды — в clear
         for img, picked in _picked(gray, start + budget * .6 * (i + 1) / len(grays), rng):
             for s, n, c in picked[:3]:
                 if time.monotonic() > end:
@@ -576,6 +617,11 @@ def read_many(grays, gtin="", budget=90.0, debug=None, check=None):
                 words = solve(img, c, n) if s >= .5 else None
                 if words is not None and (check is None or check(draw(words, n), False)):
                     return draw(words, n), 1
+                if n >= BENDABLE and s >= .7:             # линии сошлись, а код нет: возможно, строки изогнуты
+                    flat, q, bent = unbend(img, c, n, rng)
+                    words = solve(flat, q, n) if bent > s + .02 else None
+                    if words is not None and (check is None or check(draw(words, n), True)):
+                        return draw(words, n), 1
             best = {}
             for s, n, c in picked:
                 best.setdefault(n, []).append((s, n, img, c))
@@ -583,15 +629,24 @@ def read_many(grays, gtin="", budget=90.0, debug=None, check=None):
             for z in best.values():
                 found += z
             here = sorted((z[0] for z in best.values()), key=lambda z: -z[0])
-            if here:                                      # явный код на участке: не тратить время на остальные
+            if here:
                 s, n, _, c = here[0]
                 if s > .6 and (len(here) == 1 or s - here[1][0] > .04):
-                    c, _ = fit(img, c, n, rng, FINE, 150)
-                    words, _, f = _rounds([(img, c)], n, known, rng, end, check, 6)
-                    if debug is not None:
-                        debug.append((n, round(s, 3), round(f, 3)))
-                    if words is not None:
-                        return draw(words, n), 1
+                    clear.append((s, n, img, c))
+        # уточнение — после быстрой попытки на всех участках: код часто не первый из них (наклейка, рамка, текст рядом)
+        for s, n, img, c in sorted(clear, key=lambda z: -z[0]):
+            if time.monotonic() > start + budget * .85 * (i + 1) / len(grays):
+                break
+            c, s = fit(img, c, n, rng, FINE, 150)
+            if n >= BENDABLE:
+                flat, q, bent = unbend(img, c, n, rng)
+                if bent > s + .04:
+                    img, c = flat, q
+            words, _, f = _rounds([(img, c)], n, known, rng, end, check, 6)
+            if debug is not None:
+                debug.append((n, round(s, 3), round(f, 3)))
+            if words is not None:
+                return draw(words, n), 1
         shots.append(found)
     for n in SIZES if len(shots) > 1 else ():             # пары снимков, на которых клетки совпадают
         if time.monotonic() > end:

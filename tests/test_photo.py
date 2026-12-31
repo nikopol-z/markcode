@@ -161,6 +161,51 @@ def test_strong_blur_restored_by_sharpening(monkeypatch):
     assert symbol is not None and _scan(pytest.importorskip("zxingcpp"), symbol) == [code]
 
 
+def _bent_print(code):
+    """Плохая печать: краска расплылась, лента шла рывками — строки кода изогнуты и сдвинуты до полутора клеток."""
+    px, side = 6, bench.symbol(code).width
+    a = np.asarray(bench.symbol(code).convert("L").resize((side * 24,) * 2, Image.NEAREST).filter(ImageFilter.MinFilter(9)), float)
+    m = (side + 8) * px
+    y, x = (np.mgrid[:m, :m] + .5) / px - 4                       # точка снимка в клетках символа
+    u, v = np.clip(x / side, 0, 1), np.clip(y / side, 0, 1)
+    y, x = y + 4 * 1.3 * u * (1 - u) * (1 - v), x + 4 * 1.2 * v * (1 - v) * u
+    inside = (x > 0) & (y > 0) & (x < side) & (y < side)
+    i, j = (np.clip(z * 24, 0, side * 24 - 1).astype(int) for z in (y, x))
+    label = Image.fromarray(np.where(inside, 45 + a[i, j] * .7, 224).astype(np.uint8))
+    page = Image.new("L", (m + 260, m + 200), 110)
+    page.paste(label, (130, 100))
+    return page.filter(ImageFilter.GaussianBlur(1.5))
+
+
+def test_bent_rows_restored():
+    """Изогнутые строки (этикетка на неровном, рывок ленты): ровная сетка на них не ложится."""
+    code = "010460000000000821abcdefg123456\x1d91ABCD\x1d92" + "Qw7/" * 11
+    data = _png(_bent_print(code))
+    assert read_photo(data).codes == []
+    got = read_photo(data, deep=True, budget=120)
+    assert got.codes == [code] and got.restored
+
+
+def test_text_beside_code_does_not_widen_it():
+    """Подпись вплотную к коду: среди кандидатов должны быть границы самого кода, при любом размере снимка."""
+    code = bench.fake_code(random.Random(32))
+    sym = bench.symbol(code).resize((bench.symbol(code).width * 4,) * 2, Image.NEAREST)
+    w = sym.width
+    page = Image.new("L", (1280, 1707), 120)
+    draw = ImageDraw.Draw(page)
+    draw.rectangle((400, 500, 400 + w + 70, 500 + w + 50), fill=235)
+    page.paste(sym, (445, 525))
+    for y in range(525, 525 + w - 14, 14):                        # строка цифр, повёрнутая вдоль кода
+        draw.rectangle((424, y, 434, y + 3), fill=30)
+        draw.rectangle((424, y + 3, 427, y + 9), fill=30)
+    page = page.rotate(12, center=(445 + w / 2, 525 + w / 2), fillcolor=120, resample=Image.BICUBIC).filter(ImageFilter.GaussianBlur(1))
+    for k in (1, .94, .82, .75, .66, .56):
+        im = page.resize((round(1280 * k), round(1707 * k)), Image.LANCZOS)
+        near = [side / k / w for q, side in grid.locate(im)
+                if np.abs(q[0].mean(0) / k - (445 + w / 2, 525 + w / 2)).max() < .04 * w]
+        assert any(abs(z - 1) < .06 for z in near), (k, near)
+
+
 def test_two_photos_and_foreign_one():
     """Снимки одного кода складываются; снимок без этого кода не мешает."""
     bench.KINDS["тест"] = ((5, 6), (.6, .6), (.8, 1), 0, (88, 92), 3, .03)
