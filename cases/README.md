@@ -31,3 +31,15 @@
 `cases.json` is the reference for parsing Russian "Chestny ZNAK" marking codes (GS1 DataMatrix): input string →
 expected fields. Every implementation runs it. `input` uses U+001D as GS. Only the fields listed in `expect`
 are compared. All codes are fictitious.
+
+## labels.json — ошибки печати этикетки
+
+Содержимое DataMatrix, прочитанное с изображения, → что напечатано неверно и каким код должен быть (`check_label`).
+
+- `gs1` — был ли в символе ведущий FNC1; `null` — неизвестно.
+- `defects` — ошибки, общие для всех вариантов: `no_fnc1`, `brackets`, `no_gs`, `gs_text`, `prefix`, `no_crypto`.
+- `variants` — варианты кода, вероятные первыми: `cis` (по нему верный вариант ищут в ЧЗ), свои `defects` и `fixed` —
+  полный код с GS для печати; пусто, если собрать его не из чего.
+
+EN: defects of a printed label. `gs1` tells whether the symbol had a leading FNC1 (`null` — unknown); `fixed` is the full
+code to print as a GS1 DataMatrix, empty if it cannot be rebuilt.
