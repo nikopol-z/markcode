@@ -429,6 +429,34 @@
    }
   },
   {
+   "id": "sscc_18_digits",
+   "description": "SSCC без AI: в cis всё равно с 00",
+   "input": "146012345678901236",
+   "expect": {
+    "kind": "sscc",
+    "gtin": "",
+    "serial": "",
+    "cis": "00146012345678901236",
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
+   "id": "sscc_label",
+   "description": "Этикетка паллеты: в cis только SSCC",
+   "input": "(00)146012345678901236(02)04601234567893(37)40",
+   "expect": {
+    "kind": "sscc",
+    "gtin": "",
+    "serial": "",
+    "cis": "00146012345678901236",
+    "crypto": false,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
    "id": "ean13",
    "description": "EAN-13",
    "input": "4601234567893",
