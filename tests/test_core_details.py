@@ -13,11 +13,18 @@ SIG44, SIG88 = "C" * 43 + "=", "D" * 87 + "="
 # ----- идентификаторы применения -----
 
 @pytest.mark.parametrize("ai,value", [("11", "250101"), ("15", "260101"), ("17", "270101"), ("410", "4601234567893"),
-                                      ("7003", "2501011200"), ("8005", "012345"), ("3103", "000450")])
+                                      ("3103", "000450")])
 def test_fixed_length_ai_ends_without_separator(ai, value):
     # после значения фиксированной длины GS не нужен: следующий элемент начинается сразу
     p = parse(f"{HEAD}abc123{GS}{ai}{value}10L1")
     assert p["tail"] == {ai: value, "10": "L1"} and p["ok"]
+
+
+@pytest.mark.parametrize("ai,value", [("7003", "2501011200"), ("8005", "012345")])
+def test_lost_separator_after_7003_and_8005(ai, value):
+    # по GS1 после них GS обязателен, но длина у них постоянная: потерянный GS разбору не мешает
+    for sep in (GS, ""):
+        assert parse(f"{HEAD}abc123{GS}{ai}{value}{sep}10L1")["tail"] == {ai: value, "10": "L1"}
 
 
 @pytest.mark.parametrize("ai", ["10", "240", "37", "400", "420"])
@@ -203,7 +210,7 @@ def test_empty(raw):
     assert p["problems"] == ["Пустая строка"] and not p["ok"] and p["input"] == "" and p["elements"] == []
 
 
-@pytest.mark.parametrize("code", ["46001238", "036000291452", "4601234567893", GTIN])
+@pytest.mark.parametrize("code", ["46001238", "000000000017", "4601234567893", GTIN])
 def test_product_barcodes(code):
     p = parse(code)
     assert (p["kind"], p["input"], p["gtin"], p["ok"], p["problems"]) == ("ean", "цифры", code.zfill(14), True, [])
@@ -252,9 +259,9 @@ def test_cigarette_pack_elements():
 
 @pytest.mark.parametrize("head,gtin", [("00" + SSCC, ""), ("01" + GTIN, GTIN), ("02" + GTIN, GTIN)])
 def test_whole_string_package(head, gtin):
-    p = parse(head + "10L1")
-    assert (p["kind"], p["gtin"], p["cis"], p["ok"], p["problems"]) == ("kitu", gtin, head + "10L1", True, [])
-    assert p["elements"] == [(head[:2], head[2:]), ("?", "10L1")]
+    p = parse(head + "3710")
+    assert (p["kind"], p["gtin"], p["cis"], p["ok"], p["problems"]) == ("kitu", gtin, head + "3710", True, [])
+    assert p["elements"] == [(head[:2], head[2:]), ("?", "3710")]
 
 
 def test_whole_string_package_with_wrong_check_digit():
@@ -400,11 +407,11 @@ def test_formats_of_every_kind():
 
 
 def test_formats_of_full_code():
-    f = formats(parse(f"{HEAD}abc123{GS}8005012345{GS}93Ab1x"))
-    assert f == {"ki": f"{HEAD}abc123", "hri": f"(01){GTIN}(21)abc123(8005)012345(93)Ab1x",
-                 "full": f"{HEAD}abc123{GS}8005012345{GS}93Ab1x", "brackets": f"(01){GTIN}(21)abc123",
-                 "escaped": f"{HEAD}abc123\\u001d8005012345\\u001d93Ab1x",
-                 "base64": "MDEwNDYwMTIzNDU2Nzg5MzIxYWJjMTIzHTgwMDUwMTIzNDUdOTNBYjF4"}
+    f = formats(parse(f"{HEAD}Ab1cD2e{GS}8005012345{GS}93Ab1x"))
+    assert f == {"ki": f"{HEAD}Ab1cD2e", "hri": f"(01){GTIN}(21)Ab1cD2e(8005)012345(93)Ab1x",
+                 "full": f"{HEAD}Ab1cD2e{GS}8005012345{GS}93Ab1x", "brackets": f"(01){GTIN}(21)Ab1cD2e",
+                 "escaped": f"{HEAD}Ab1cD2e\\u001d8005012345\\u001d93Ab1x",
+                 "base64": "MDEwNDYwMTIzNDU2Nzg5MzIxQWIxY0QyZR04MDA1MDEyMzQ1HTkzQWIxeA=="}
 
 
 @pytest.mark.parametrize("ai", [a for a in AI if a not in ("00", "01", "02", "21")])
