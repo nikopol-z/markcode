@@ -231,7 +231,7 @@ def test_barcode_with_wrong_check_digit():
 @pytest.mark.parametrize("code", [SSCC, "00" + SSCC])
 def test_sscc_digits(code):
     p = parse(code)
-    assert (p["kind"], p["cis"], p["ok"], p["problems"]) == ("sscc", code, True, [])
+    assert (p["kind"], p["cis"], p["ok"], p["problems"]) == ("sscc", "00" + SSCC, True, [])
     assert p["elements"] == [("00", SSCC)]
     assert parse(code[:-1] + "7")["problems"] == ["Неверная контрольная цифра SSCC"]
 
@@ -400,7 +400,7 @@ def test_known_length_mismatch_lists_candidates():
 
 def test_formats_of_every_kind():
     assert formats(parse("мусор")) == {} and formats(parse(f"(01){GTIN}(10)L1")) == {}
-    assert formats(parse(SSCC)) == {"ki": SSCC}
+    assert formats(parse(SSCC)) == {"ki": f"00{SSCC}"}
     assert formats(parse(f"{GTIN}Ab-cD1e0123AbCd")) == {"ki": f"{GTIN}Ab-cD1e0123"}
     kitu = formats(parse(f"02{GTIN}21abc123"))
     assert kitu["ki"] == kitu["full"] == f"02{GTIN}21abc123" and kitu["brackets"] == kitu["hri"] == f"(02){GTIN}(21)abc123"

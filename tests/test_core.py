@@ -108,6 +108,12 @@ def test_sscc():
     assert p["kind"] == "sscc"
 
 
+def test_sscc_cis_does_not_depend_on_input():
+    for raw in (SSCC, f"00{SSCC}", f"(00){SSCC}", f"]C100{SSCC}", f"(00){SSCC}(10)L1", f"00{SSCC}10L1{GS}3740"):
+        p = parse(raw)
+        assert p["ok"] and p["cis"] == f"00{SSCC}" and formats(p) == {"ki": f"00{SSCC}"}, raw
+
+
 def test_ean13():
     p = parse("4601234567893")
     assert p["kind"] == "ean" and p["gtin"] == "04601234567893" and p["ok"]
@@ -280,7 +286,7 @@ def test_ki_with_crypto_tail_has_no_whole_string_candidate():
 
 def test_pallet_label_gs1_128_is_sscc():
     p = parse(f"(00){SSCC}(02){GTIN}(37)40(10)L1(17)311120")
-    assert p["kind"] == "sscc" and p["ok"] and p["cis"] == SSCC
+    assert p["kind"] == "sscc" and p["ok"] and p["cis"] == f"00{SSCC}"
     assert p["tail"] == {"02": GTIN, "37": "40", "10": "L1", "17": "311120"}
     assert p["candidates"] == [f"00{SSCC}", f"00{SSCC}02{GTIN}3740" + "10L117311120"]
 

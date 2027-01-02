@@ -235,7 +235,7 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
         r["input"] = "цифры"
         if len(s) == 18 or (len(s) == 20 and s.startswith("00")):
             sscc = s[-18:]
-            r.update(kind="sscc", cis=("00" + sscc) if len(s) == 20 else sscc, ok=gs1_check_ok(sscc))
+            r.update(kind="sscc", cis="00" + sscc, ok=gs1_check_ok(sscc))
             r["elements"] = [("00", sscc)]
             if not r["ok"]:
                 r["problems"].append("Неверная контрольная цифра SSCC")
@@ -346,10 +346,10 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
         if signed:
             r["problems"].append("У SSCC не бывает криптохвоста: " + ", ".join(f"({a})" for a in signed))
         r["tail"] = {a: v for a, v in d.items() if a not in ("00", "?")}
-        r.update(cis=d["00"], ok=not r["problems"])
-        if whole and whole != "00" + d["00"]:
+        r.update(cis="00" + d["00"], ok=not r["problems"])
+        if whole and whole != r["cis"]:
             r["full"] = whole
-            r["candidates"] = ["00" + d["00"], whole]
+            r["candidates"] = [r["cis"], whole]
             r["notes"].append("Этикетка транспортной упаковки GS1-128: в ЧЗ проверяется SSCC, затем вся строка")
         return r
     r["gtin"], r["serial"] = gtin, serial
