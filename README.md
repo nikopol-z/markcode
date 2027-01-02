@@ -24,11 +24,11 @@ markcode разбирает именно такие строки:
 ## Установка
 
 ```bash
-pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.4.0"
+pip install "markcode @ git+https://github.com/nikopol-z/markcode@v0.4.1"
 # с чтением кодов с фото/PDF и печатью DataMatrix:
-pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.4.0"
+pip install "markcode[image] @ git+https://github.com/nikopol-z/markcode@v0.4.1"
 # то же и восстановление кодов с плохих фото (numpy):
-pip install "markcode[photo] @ git+https://github.com/nikopol-z/markcode@v0.4.0"
+pip install "markcode[photo] @ git+https://github.com/nikopol-z/markcode@v0.4.1"
 ```
 
 Python 3.10+.
