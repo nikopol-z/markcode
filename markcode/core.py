@@ -183,24 +183,26 @@ _BEFORE = {"93": ("8005", re.compile(r"(.+)8005(\d{6})", re.S | re.ASCII)),
            "3103": ("93", re.compile(r"(.+)93(.{4})", re.S))}
 
 
-def _split_serial(elements: list[tuple[str, str]], serial_len: int | None, fixes: list[str]) -> str:
+def _split_serial(elements: list[tuple[str, str]], serial_len: int | None, fixes: list[str]) -> list[str]:
     """GS потерян только после серийного номера: «21…8005<МРЦ>» GS 93 и «21…93<код>» GS 3103. Исправляет elements
-    на месте. Возвращает серийный номер до исправления, если верным может быть и он, иначе пустую строку."""
+    на месте. Возвращает оба варианта серийного номера, если его длина не подтверждена serial_len."""
     for i, (a, v) in enumerate(elements[:-1]):
         after, tail = elements[i + 1]
         if a != "21" or after not in _BEFORE or len(tail) != (AI[after] or 4):
             continue
         ai, rx = _BEFORE[after]
         m = rx.fullmatch(v)
-        usual = len(v) in SERIAL_LENGTHS
-        # 93 бывает и без 8005, поэтому серийный номер обычной длины перед ним не трогаем; 3103 без 93 не бывает
-        if (not m or len(v) == serial_len or len(m.group(1)) not in SERIAL_LENGTHS or (usual and ai == "8005")
-                or any(x == ai for x, _ in elements)):
+        if not m or len(v) == serial_len or any(x == ai for x, _ in elements):
             continue
-        elements[i:i + 1] = [("21", m.group(1)), (ai, m.group(2))]
+        serial = m.group(1)
+        # 93 бывает и без 8005, поэтому серийный номер обычной длины перед ним не трогаем; 3103 без 93 не бывает
+        if len(serial) != serial_len and (len(serial) not in SERIAL_LENGTHS
+                                          or (ai == "8005" and len(v) in SERIAL_LENGTHS)):
+            continue
+        elements[i:i + 1] = [("21", serial), (ai, m.group(2))]
         fixes.append(f"восстановлен GS между 21 и {ai}")
-        return v if usual and len(m.group(1)) != serial_len else ""
-    return ""
+        return [] if len(serial) == serial_len else [serial, v]
+    return []
 
 
 def _tail_dict(rx: re.Pattern, m: re.Match) -> dict:
@@ -257,12 +259,12 @@ def parse(raw: str, serial_len: int | None = None, source: str = "") -> dict:
         elements = []
         for seg in s.split(GS):
             elements.extend(_elements(seg))
-        other = _split_serial(elements, serial_len, fixes)
-        if other:
+        serials = _split_serial(elements, serial_len, fixes)
+        if serials:
             d = dict(elements)
             head = "01" + d["01"] if "01" in d else "02" + d.get("02", "")
             r["certain"] = False
-            r["candidates"] = [f"{head}21{d['21']}", f"{head}21{other}"]
+            r["candidates"] = [f"{head}21{x}" for x in serials]
     else:
         m = re.match(r"(01|02)(\d{14})21", s, re.ASCII)
         if m:

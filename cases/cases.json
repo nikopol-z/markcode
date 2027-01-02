@@ -320,8 +320,12 @@
      "93": "wxyz"
     },
     "crypto": true,
-    "certain": true,
-    "ok": true
+    "certain": false,
+    "ok": true,
+    "candidates": [
+     "010460123456789321Ab-cD1e",
+     "010460123456789321Ab-cD1e8005012345"
+    ]
    }
   },
   {

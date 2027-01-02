@@ -314,18 +314,31 @@ def test_formats_keep_logistic_ais():
 def test_lost_gs_between_serial_and_8005():
     for n in (6, 7, 8):
         serial = "Ab1cD2eF"[:n]
-        p = parse(f"01{GTIN}21{serial}8005012345{GS}93Xy1z")
-        assert p["cis"] == f"01{GTIN}21{serial}" and p["tail"] == {"8005": "012345", "93": "Xy1z"}
-        assert p["ok"] and p["certain"] and p["fixes"] == ["восстановлен GS между 21 и 8005"]
+        code = f"01{GTIN}21{serial}8005012345{GS}93Xy1z"
+        p = parse(code)
+        assert p["cis"] == f"01{GTIN}21{serial}" and p["tail"] == {"8005": "012345", "93": "Xy1z"} and p["ok"]
+        assert p["fixes"] == ["восстановлен GS между 21 и 8005"]
+        # длину подтвердить нечем: вызывающая сторона может проверить в ЧЗ оба варианта
+        assert not p["certain"] and p["candidates"] == [p["cis"], f"{p['cis']}8005012345"]
+        known = parse(code, serial_len=n)
+        assert known["cis"] == p["cis"] and known["certain"] and known["candidates"] == []
+        assert not parse(code, serial_len=n + 1)["certain"]
 
 
 def test_lost_gs_between_serial_and_93_before_weight():
-    p = parse(f"01{GTIN}21Ab1cD293Xy1z{GS}3103000450")
-    assert p["cis"] == f"01{GTIN}21Ab1cD2" and p["tail"] == {"93": "Xy1z", "3103": "000450"} and p["ok"]
-    # 7 + «93» + 4 = 13: такой серийный номер тоже возможен, поэтому оба варианта
-    p = parse(f"01{GTIN}21Ab1cD2e93Xy1z{GS}3103000450")
-    assert p["cis"] == f"01{GTIN}21Ab1cD2e" and not p["certain"]
-    assert p["candidates"] == [f"01{GTIN}21Ab1cD2e", f"01{GTIN}21Ab1cD2e93Xy1z"]
+    for serial in ("Ab1cD2", "Ab1cD2e"):
+        code = f"01{GTIN}21{serial}93Xy1z{GS}3103000450"
+        p = parse(code)
+        assert p["cis"] == f"01{GTIN}21{serial}" and p["tail"] == {"93": "Xy1z", "3103": "000450"} and p["ok"]
+        assert not p["certain"] and p["candidates"] == [p["cis"], f"{p['cis']}93Xy1z"]
+        assert parse(code, serial_len=len(serial))["certain"]
+
+
+def test_known_length_beats_usual_length():
+    code = f"01{GTIN}21ABCDEFGHIJ8005012345{GS}93Xy1z"        # 10 + 8005 + МРЦ = 20, обычная длина
+    assert parse(code)["serial"] == "ABCDEFGHIJ8005012345"
+    p = parse(code, serial_len=10)
+    assert p["serial"] == "ABCDEFGHIJ" and p["tail"]["8005"] == "012345" and p["certain"]
 
 
 def test_serial_that_only_looks_like_a_tail_is_kept():
