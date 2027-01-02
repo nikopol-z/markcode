@@ -307,6 +307,24 @@
    }
   },
   {
+   "id": "tobacco_block_first_gs_lost",
+   "description": "Блок сигарет: потерян только GS перед 8005",
+   "input": "010460123456789321Ab-cD1e8005012345\u001d93wxyz",
+   "expect": {
+    "kind": "ki",
+    "gtin": "04601234567893",
+    "serial": "Ab-cD1e",
+    "cis": "010460123456789321Ab-cD1e",
+    "tail": {
+     "8005": "012345",
+     "93": "wxyz"
+    },
+    "crypto": true,
+    "certain": true,
+    "ok": true
+   }
+  },
+  {
    "id": "ambiguous",
    "description": "Граница серийного неоднозначна",
    "input": "010460123456789321abcdefg93wxyz",

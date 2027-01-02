@@ -307,3 +307,36 @@ def test_formats_keep_logistic_ais():
     p = parse(f"01{GTIN}21ABC123{GS}400ZAKAZ")
     f = formats(p)
     assert "(400)ZAKAZ" in f["hri"] and f"{GS}400ZAKAZ" in f["full"]
+
+
+# GS потерян только после серийного номера, дальше разделители на месте: хвост не должен прилипнуть к серийному
+
+def test_lost_gs_between_serial_and_8005():
+    for n in (6, 7, 8):
+        serial = "Ab1cD2eF"[:n]
+        p = parse(f"01{GTIN}21{serial}8005012345{GS}93Xy1z")
+        assert p["cis"] == f"01{GTIN}21{serial}" and p["tail"] == {"8005": "012345", "93": "Xy1z"}
+        assert p["ok"] and p["certain"] and p["fixes"] == ["восстановлен GS между 21 и 8005"]
+
+
+def test_lost_gs_between_serial_and_93_before_weight():
+    p = parse(f"01{GTIN}21Ab1cD293Xy1z{GS}3103000450")
+    assert p["cis"] == f"01{GTIN}21Ab1cD2" and p["tail"] == {"93": "Xy1z", "3103": "000450"} and p["ok"]
+    # 7 + «93» + 4 = 13: такой серийный номер тоже возможен, поэтому оба варианта
+    p = parse(f"01{GTIN}21Ab1cD2e93Xy1z{GS}3103000450")
+    assert p["cis"] == f"01{GTIN}21Ab1cD2e" and not p["certain"]
+    assert p["candidates"] == [f"01{GTIN}21Ab1cD2e", f"01{GTIN}21Ab1cD2e93Xy1z"]
+
+
+def test_serial_that_only_looks_like_a_tail_is_kept():
+    def serial(code, **kw):
+        p = parse(code, **kw)
+        assert p["fixes"] == []
+        return p["serial"]
+    assert serial(f"01{GTIN}21abc8005012345{GS}93Xy1z") == "abc8005012345"                 # 13 символов, обычная длина
+    assert serial(f"01{GTIN}21Ab1cD2e8005012345{GS}93Xy1z", serial_len=17) == "Ab1cD2e8005012345"  # длина известна
+    assert serial(f"01{GTIN}21Ab1cD2e8005012345{GS}91EE12{GS}92{SIG44}") == "Ab1cD2e8005012345"    # хвост другой группы
+    assert serial(f"01{GTIN}21Ab1cD2e8005012345") == "Ab1cD2e8005012345"                   # за ним ничего нет
+    assert serial(f"(01){GTIN}(21)Ab1cD2e8005012345(93)Xy1z") == "Ab1cD2e8005012345"       # границы заданы скобками
+    assert serial(f"01{GTIN}21Ab1cD293Xy1z{GS}93Ab1x{GS}3103000450") == "Ab1cD293Xy1z"     # 93 уже есть
+    assert serial(f"01{GTIN}21Ab1cD293Xy1z{GS}3103000450", serial_len=12) == "Ab1cD293Xy1z"
